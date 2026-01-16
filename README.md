@@ -1,39 +1,80 @@
-## Phase 1 : Préparation & Compréhension
+# LoRA Reimplementation
 
-- [ ] **Lire le papier original :** *LoRA: Low-Rank Adaptation of Large Language Models* (Hu et al., Microsoft).
-- [ ] **Choisir le modèle cible :** Pour commencer, évitez Llama-7B (trop gros pour tester vite). Prenez **RoBERTa-base** ou **GPT-2 medium**
-- [ ] **Choisir le dataset :** Une tâche de classification (SST-2) ou de génération simple.
+Réimplémentation de LoRA (Low-Rank Adaptation) pour le fine-tuning efficace de LLMs.
 
-## Phase 2 : Le Cœur du Code (Implémentation)
+## Dataset
 
-- [ ] **Créer `class LoRALayer(nn.Module)` :**
-    - Prendre en entrée `in_features`, `out_features`, `rank`, `alpha`
-    - Définir les matrices `A` et `B` comme `nn.Parameter`
-    - Initialisation : $A$ avec une distribution normale, $B$ avec des zéros (pour que l'entraînement commence exactement comme le modèle de base)
-    - Implémenter le scaling : $\frac{\alpha}{r}$.
-- [ ] **Injection de LoRA :**
-    - Créer une fonction qui prend le modèle PyTorch
-    - Utiliser `model.named_modules()` pour trouver les couches `Linear` (souvent appelées `q_proj`, `v_proj` dans les Transformers).
-    - Remplacer l'attribut de la couche par votre `LoRALayer` (qui contient la couche originale figée + les matrices A/B).
+**Banking77** : Dataset de classification d'intentions bancaires avec 77 classes. La complexité du dataset (nombreuses classes similaires) permet de mettre en évidence l'apport du fine-tuning par rapport à la baseline.
 
-## Phase 3 : Entraînement (Training Loop)
+## TODO
 
-- [ ] **Freeze :** S'assurer que `requires_grad = False` pour tous les paramètres du modèle sauf ceux de LoRA.
-- [ ] **Optimizer :** Passer uniquement les paramètres LoRA à l'optimiseur (AdamW)
-- [ ] **Run :** Lancer l'entraînement sur quelques époques.
+### Phase 1 : Préparation & Compréhension
 
-## Phase 4 : Expérimentation (Pour avoir une bonne note)
+- [X] Lire le papier original : *LoRA: Low-Rank Adaptation of Large Language Models* (Hu et al., Microsoft)
+- [ ] Préparer l'environnement avec RoBERTa-base
+- [ ] Télécharger et préparer le dataset **Banking77** (77 classes de classification d'intentions)
 
-Il faut prouver que ça marche. Faites ces 3 expériences :
+---
 
-- **Baseline :** Performance du modèle sans aucun entraînement.
-- **Full Fine-Tuning (si possible) :** Entraîner tout le modèle (sera lent).
-- **LoRA :** Votre implémentation.
-    - *Ablation Study :* Tester différents rangs ($r=4, 8, 64$). Est-ce que $r=64$ est vraiment mieux que $r=4$ ?
+### Phase 2 : Implémentation du LoRA
 
-## Phase 5 : QLoRA (Bonus / Avancé)
+- [ ] Créer `class LoRALayer(nn.Module)` :
 
-Si vous êtes en avance :
+  - Paramètres : `in_features`, `out_features`, `rank`, `alpha`
+  - Définir les matrices `A` et `B` comme `nn.Parameter`
+  - Initialisation : A avec distribution normale, B avec zéros
+  - Implémenter le scaling : α/r
+- [ ] Injection de LoRA :
 
-- Utilisez `bitsandbytes` pour charger le modèle de base en 4-bit (`Linear4bit`).
-- Adaptez votre `LoRALayer` pour qu'elle accepte en entrée des poids quantifiés mais fasse le calcul LoRA en float16/32.
+  - Créer une fonction qui parcourt le modèle PyTorch
+  - Utiliser `model.named_modules()` pour identifier les couches `Linear` (q_proj, v_proj)
+  - Remplacer les couches par `LoRALayer` (couche originale figée + matrices A/B)
+
+---
+
+### Phase 3 : Training Loop
+
+- [ ] Freeze : `requires_grad = False` pour tous les paramètres sauf LoRA
+- [ ] Optimizer : Passer uniquement les paramètres LoRA à AdamW
+- [ ] Lancer l'entraînement sur plusieurs époques
+
+---
+
+### Phase 4 : Expérimentations & Comparaisons
+
+#### 4.1 Baseline
+
+- [ ] Évaluer RoBERTa-base sans fine-tuning sur Banking77
+
+#### 4.2 Full Fine-Tuning (RoBERTa)
+
+- [ ] Entraîner RoBERTa complet sur Banking77
+- [ ] Mesurer :
+  - [ ] Temps d'entraînement
+  - [ ] Temps d'inférence
+  - [ ] Métriques de performance (accuracy, F1-score)
+  - [ ] Mémoire GPU utilisée
+
+#### 4.3 LoRA Fine-Tuning (RoBERTa)
+
+- [ ] Entraîner avec LoRA sur Banking77
+- [ ] Mesurer les mêmes métriques que le full fine-tuning
+- [ ] Ablation Study : tester différents rangs (r=4, 8, 16, 64)
+
+#### 4.4 Comparaison
+
+- [ ] Tableau comparatif : Full FT vs LoRA
+  - Temps d'entraînement
+  - Temps d'inférence
+  - Performance (accuracy, F1)
+  - Nombre de paramètres entraînés
+  - Mémoire GPU
+
+---
+
+### Phase 5 : QLoRA sur Mistral 3B
+
+- [ ] Charger Mistral 3B en 4-bit avec `bitsandbytes` (`Linear4bit`)
+- [ ] Adapter `LoRALayer` pour accepter des poids quantifiés (calcul LoRA en float16/32)
+- [ ] Fine-tuner sur Banking77
+- [ ] Mesurer et comparer les performances avec les expériences précédentes
