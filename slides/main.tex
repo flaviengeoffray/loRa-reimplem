@@ -1,0 +1,189 @@
+\documentclass[aspectratio=169, 10pt]{beamer}
+
+% Configuration du thème : PASSAGE AU BLEU
+\usetheme{Madrid}
+\usecolortheme{whale} % Thème de couleur bleu foncé et blanc (très lisible)
+% Alternative plus claire : \usecolortheme{seahorse}
+
+% Packages nécessaires
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning, shapes.geometric, arrows.meta}
+\usepackage{listings}
+\usepackage{xcolor}
+
+% Configuration pour l'affichage du code Python
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{backcolour}{rgb}{0.96,0.96,0.98} % Fond très légèrement bleuté
+\definecolor{deepblue}{rgb}{0,0,0.8}
+\definecolor{deepred}{rgb}{0.6,0,0} % On garde le rouge pour les "strings" du code (standard IDE)
+\definecolor{deepgreen}{rgb}{0,0.5,0}
+\definecolor{myblue}{rgb}{0.1, 0.3, 0.7} % Un bleu personnalisé pour le texte
+
+\lstset{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{deepgreen},
+    keywordstyle=\color{deepblue},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{deepred}, 
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2,
+    language=Python
+}
+
+% Informations de la présentation
+\title[Implémentation de LoRA]{Low-Rank Adaptation (LoRA) \\ pour les LLMs}
+\subtitle{Deep Neural Network}
+\author[Ton Nom]{ Flavien Geoffray - Lucas Duport - Aurélien Daudin - Eugénie Beauvillain - Arthur Courselle}
+\institute[Ton École]{SCIA 2026}
+\date{\today}
+
+\begin{document}
+
+% -------------------------------------------------------------------------
+% SLIDE DE TITRE
+% -------------------------------------------------------------------------
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% -------------------------------------------------------------------------
+% SOMMAIRE
+% -------------------------------------------------------------------------
+\begin{frame}{Sommaire}
+    \tableofcontents
+\end{frame}
+
+% =========================================================================
+% SECTION 1: CONTEXTE & BASELINE (5 min)
+% =========================================================================
+\section{Contexte et Problématique}
+
+\begin{frame}{Le défi du Fine-Tuning des LLMs}
+    \textbf{Problématique :}
+    \begin{itemize}
+        \item Les modèles de langage (ex: RoBERTa, LLaMA) ont des millions/milliards de paramètres.
+        \item Le \textit{Full Fine-Tuning} met à jour tous les poids $\rightarrow$ Coût VRAM prohibitif.
+        \item Problème de l'\textit{Oubli Catastrophique} lors de l'adaptation à de nouvelles tâches.
+    \end{itemize}
+
+    \vspace{0.5cm}
+    \begin{block}{Notre cas d'usage}
+    \begin{itemize}
+        \item \textbf{Dataset :} Banking77 (Classification d'intentions bancaires, 77 classes).
+        \item \textbf{Modèle Base :} \texttt{roberta-base} (via HuggingFace).
+        \item \textbf{Contrainte :} Entraînement sur GPU grand public (MPS/Consumer CUDA).
+    \end{itemize}
+    \end{block}
+\end{frame}
+
+\begin{frame}{L'Approche LoRA (Low-Rank Adaptation)}
+    \textbf{Papier de référence :} Hu et al. (Microsoft, 2021).
+    
+    \vspace{0.3cm}
+    \textbf{Hypothèse clé :}
+    \begin{itemize}
+        \item Les changements de poids lors de l'adaptation ont une \textit{dimension intrinsèque faible}.
+        \item On n'a pas besoin de modifier la matrice $W$ entière, mais juste une approximation de rang $r$.
+    \end{itemize}
+
+    \vspace{0.3cm}
+    \begin{alertblock}{Formulation Mathématique}
+        Pour une couche pré-entraînée $W_0 \in \mathbb{R}^{d \times k}$, on pose :
+        $$ W = W_0 + \Delta W = W_0 + B A $$
+        Où $B \in \mathbb{R}^{d \times r}$ et $A \in \mathbb{R}^{r \times k}$ avec $r \ll \min(d, k)$.
+    \end{alertblock}
+\end{frame}
+
+% =========================================================================
+% SECTION 2: IMPLÉMENTATION & MODÈLE (8 min)
+% =========================================================================
+\section{Architecture et Implémentation}
+
+\begin{frame}{Architecture de notre solution}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \centering
+        \begin{tikzpicture}[node distance=1.5cm, auto]
+            % Input
+            \node (input) [draw, rectangle, minimum width=2cm] {Input $x$};
+            
+            % Frozen Weights - CHANGEMENT COULEUR BLEU
+            \node (frozen) [draw, rectangle, fill=blue!20, minimum width=2.5cm, minimum height=1.5cm, above right=0.5cm and 0.5cm of input] {Frozen $W$};
+            
+            % LoRA Path - CHANGEMENT COULEUR ORANGE/JAUNE (Contraste)
+            \node (loraA) [draw, rectangle, fill=yellow!20, minimum width=1.5cm, right=0.5cm of input, yshift=-1cm] {$A$ ($r \times k$)};
+            \node (loraB) [draw, rectangle, fill=yellow!20, minimum width=1.5cm, right=0.5cm of loraA] {$B$ ($d \times r$)};
+            
+            % Output
+            \node (sum) [draw, circle, right=1cm of frozen, yshift=-0.5cm] {+};
+            \node (output) [draw, rectangle, right=0.5cm of sum] {$h$};
+            
+            % Arrows
+            \draw[->] (input) |- (frozen);
+            \draw[->] (input) |- (loraA);
+            \draw[->] (loraA) -- (loraB);
+            \draw[->] (frozen) -| (sum);
+            \draw[->] (loraB) -| (sum);
+            \draw[->] (sum) -- (output);
+            
+            \node [below=0.1cm of loraB, font=\tiny] {Trainable};
+            \node [above=0.1cm of frozen, font=\tiny] {Non-Trainable};
+        \end{tikzpicture}
+        
+        \column{0.5\textwidth}
+        \textbf{Détails techniques implémentés :}
+        \begin{itemize}
+            \item \textbf{Injection :} Remplacement récursif des couches (`Linear`, `Embedding`, `Conv2d`).
+            \item \textbf{Initialisation :} 
+                \begin{itemize}
+                    \item $A \sim \mathcal{N}(0, \sigma^2)$ (Kaiming Uniform).
+                    \item $B = 0$ (Début d'entraînement $\Delta W = 0$).
+                \end{itemize}
+            \item \textbf{Scaling :} $\Delta W x \cdot \frac{\alpha}{r}$.
+            \item \textbf{Variante RS-LoRA :} Support implémenté pour une meilleure stabilité ($scaling = \frac{\alpha}{\sqrt{r}}$).
+        \end{itemize}
+    \end{columns}
+\end{frame}
+
+% SECTION 3: RÉSULTATS & ANALYSE (Placeholders)
+\section{Expérimentations et Analyse}
+
+\begin{frame}{Protocole Expérimental}
+    TODO
+\end{frame}
+
+\begin{frame}{Résultats}
+    TODO
+\end{frame}
+
+\begin{frame}{Analyse Critique : Ce qui a fonctionné / Échoué}
+TO DO
+\end{frame}
+
+% =========================================================================
+% SECTION 4: DEMO & CONCLUSION (3 min)
+% =========================================================================
+\section{Démonstration et Conclusion}
+
+\begin{frame}{Démonstration}
+ TODO
+\end{frame}
+
+\begin{frame}{Conclusion}
+TODO
+\end{frame}
+
+\end{document}
