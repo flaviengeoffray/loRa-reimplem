@@ -43,6 +43,11 @@ class LoRATrainer:
 
     def train(self):
         self.model.train()
+
+        if self.config.num_epochs == 0:
+            eval_results = self.evaluate()
+            print(f"Evaluation: {eval_results}")
+            return
         
         for epoch in range(self.config.num_epochs):
             total_loss = 0
@@ -77,6 +82,7 @@ class LoRATrainer:
 
     def evaluate(self):
         self.model.eval()
+        all_predictions = []
         for batch in tqdm(self.eval_dataloader, desc="Evaluating"):
             batch = {k: v.to(self.device) for k, v in batch.items()}
             with torch.no_grad():
@@ -84,7 +90,14 @@ class LoRATrainer:
             
             logits = outputs.logits
             predictions = torch.argmax(logits, dim=-1)
+            all_predictions.extend(predictions.cpu().tolist())
             self.metric.add_batch(predictions=predictions, references=batch["labels"])
+        
+        # Debugging: check prediction distribution
+        from collections import Counter
+        counts = Counter(all_predictions)
+        print(f"Prediction distribution (top 5): {counts.most_common(5)}")
+        print(f"Number of unique classes predicted: {len(counts)}")
         
         return self.metric.compute()
 

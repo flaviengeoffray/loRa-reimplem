@@ -29,7 +29,7 @@ class LoRAModelWrapper(nn.Module):
 
         print(f"Original trainable parameters: {orig_trainable_params:,}")
         print(f"LoRA trainable parameters: {lora_trainable_params:,}")
-        print(f"Trainable proportion: {round(lora_trainable_params*100 / orig_trainable_params, 2)}%")
+        print(f"Trainable proportion: {round(lora_trainable_params*100 / orig_trainable_params, 4)}%")
 
     def forward(self, *args, **kwargs):
         # Simply forward the call to the underlying model

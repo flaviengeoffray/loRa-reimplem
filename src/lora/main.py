@@ -1,4 +1,5 @@
 import typer
+from typing import Optional
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -20,7 +21,7 @@ def train(
     config_path: Path = typer.Option(
         ..., "--config", "-c", help="Path to the YAML configuration file"
     ),
-    epochs: int = typer.Option(3, help="Number of training epochs"),
+    epochs: Optional[int] = typer.Option(None, help="Number of training epochs (overrides config)"),
     device: str = typer.Option("mps", help="Device to use for training (cuda, mps, cpu)")
 ):
     """
@@ -46,8 +47,8 @@ def train(
 
     console.print(Panel(table, title="[bold blue]Training Setup[/bold blue]", expand=False))
     
-    # Override config with CLI options
-    config.num_epochs = epochs
+    if epochs is not None:
+        config.num_epochs = epochs
     
     console.print(f"\n[bold yellow]Starting training on {device} for {config.num_epochs} epochs...[/bold yellow]")
      
