@@ -5,6 +5,7 @@ from tqdm.auto import tqdm
 import evaluate
 import os
 from lora.wrapper import LoRAModelWrapper
+from collections import Counter
 
 class LoRATrainer:
     def __init__(self, config, train_dataloader, eval_dataloader, device="cpu"):
@@ -41,7 +42,7 @@ class LoRATrainer:
         
         self.metric = evaluate.load("accuracy")
 
-    def train(self):
+    def train(self, evaluate=True, save_checkpoints=True):
         self.model.train()
 
         if self.config.num_epochs == 0:
@@ -74,11 +75,13 @@ class LoRATrainer:
             print(f"Epoch {epoch+1} Average Loss: {avg_loss:.4f}")
             
             # Evaluation
-            eval_results = self.evaluate()
-            print(f"Epoch {epoch+1} Evaluation: {eval_results}")
+            if evaluate:
+                eval_results = self.evaluate()
+                print(f"Epoch {epoch+1} Evaluation: {eval_results}")
             
             # Save checkpoint
-            self.save_checkpoint(epoch)
+            if save_checkpoints:
+                self.save_checkpoint(epoch)
 
     def evaluate(self):
         self.model.eval()
@@ -94,10 +97,9 @@ class LoRATrainer:
             self.metric.add_batch(predictions=predictions, references=batch["labels"])
         
         # Debugging: check prediction distribution
-        from collections import Counter
-        counts = Counter(all_predictions)
-        print(f"Prediction distribution (top 5): {counts.most_common(5)}")
-        print(f"Number of unique classes predicted: {len(counts)}")
+        # counts = Counter(all_predictions)
+        # print(f"Prediction distribution (top 5): {counts.most_common(5)}")
+        # print(f"Number of unique classes predicted: {len(counts)}")
         
         return self.metric.compute()
 

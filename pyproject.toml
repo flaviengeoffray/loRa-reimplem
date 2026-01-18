@@ -16,6 +16,8 @@ dependencies = [
     "evaluate>=0.4.3",
     "accelerate>=1.2.1",
     "scikit-learn>=1.6.1",
+    "matplotlib>=3.10.8",
+    "seaborn>=0.13.2",
 ]
 
 [project.scripts]
