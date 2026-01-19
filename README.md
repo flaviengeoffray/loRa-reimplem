@@ -21,7 +21,7 @@ uv sync
 To start the training process with the default configuration:
 
 ```bash
-uv run python -u -m src.lora.main train -c configs/banking77_lora.yaml
+uv run -m lora.main train -c configs/banking77_lora.yaml
 ```
 
 ## 🛠️ Configuration
@@ -29,13 +29,29 @@ uv run python -u -m src.lora.main train -c configs/banking77_lora.yaml
 Training parameters are managed via YAML files in the `configs/` directory. You can override the number of epochs directly from the CLI:
 
 ```bash
-uv run python -u -m src.lora.main train -c configs/banking77_lora.yaml --epochs 5
+uv run -m lora.main train -c configs/banking77_lora.yaml --epochs 5
+```
+
+## 🎮 Inference and Demo
+
+You can run inference on a single prompt or run a demo comparing predictions with labels.
+
+### Single Inference
+```bash
+uv run -m lora.main inference -p outputs/banking77/checkpoint-epoch-5.pt -q "How do I change my PIN?"
+```
+
+### Demo Mode
+```bash
+uv run -m lora.main demo -p outputs/banking77/checkpoint-epoch-5.pt -n 5
 ```
 
 ## 📂 Project Structure
 
 - `src/lora/`: Core source code.
-  - `model.py`: LoRA layer and model injection logic.
+  - `layers.py`: LoRA layer implementations (Linear, Embedding, etc.).
+  - `wrapper.py`: Model wrapper for LoRA injection.
+  - `inference.py`: Streaming inference and demo logic.
   - `trainer.py`: Custom training loop and evaluation.
   - `data.py`: Dataset preparation for Banking77.
   - `config.py`: Configuration management.

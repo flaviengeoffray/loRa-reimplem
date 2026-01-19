@@ -90,5 +90,48 @@ def train(
     console.print("[bold green]Training complete![/bold green]")
 
 
+@app.command()
+def inference(
+    checkpoint: Path = typer.Option(
+        ..., "--checkpoint", "-p", help="Path to the LoRA checkpoint"
+    ),
+    config_path: Path = typer.Option(
+        "configs/banking77_lora.yaml", "--config", "-c", help="Path to the config file"
+    ),
+    prompt: str = typer.Option(..., "--prompt", "-q", help="The prompt for inference"),
+):
+    """
+    [bold green]Run inference[/bold green] on a single prompt.
+    """
+    from lora.inference import LoRAInference
+
+    infer = LoRAInference(checkpoint, config_path)
+    infer.generate_streaming(prompt)
+
+
+@app.command()
+def demo(
+    checkpoint: Path = typer.Option(
+        ..., "--checkpoint", "-p", help="Path to the LoRA checkpoint"
+    ),
+    config_path: Path = typer.Option(
+        "configs/banking77_lora.yaml", "--config", "-c", help="Path to the config file"
+    ),
+    num_samples: int = typer.Option(5, "--num-samples", "-n", help="Number of samples"),
+):
+    """
+    [bold yellow]Run demo[/bold yellow] comparing model predictions with labels.
+    """
+    from lora.config import LoRAConfig
+    from lora.data import get_banking77_dataloaders
+    from lora.inference import LoRAInference
+
+    config = LoRAConfig.from_yaml(config_path)
+    _, test_dl, _, _ = get_banking77_dataloaders(config)
+
+    infer = LoRAInference(checkpoint, config_path)
+    infer.run_demo(test_dl, num_samples)
+
+
 if __name__ == "__main__":
     app()

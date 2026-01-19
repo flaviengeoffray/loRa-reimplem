@@ -177,3 +177,19 @@ class LoRAModelWrapper(nn.Module):
             }
 
         torch.save(state_dict, path)
+    def load_model(self, path: str):
+        """Load LoRA weights from a checkpoint."""
+        state_dict = torch.load(path, map_location="cpu")
+        # Handle the case where the state_dict might have 'model.' prefix
+        new_state_dict = {}
+        for k, v in state_dict.items():
+            if k.startswith("model."):
+                new_state_dict[k[6:]] = v
+            else:
+                new_state_dict[k] = v
+
+        # Load the state dict into the underlying model (which has the LoRA layers)
+        self.model.load_state_dict(
+            new_state_dict, strict=False
+        )
+        print(f"Loaded LoRA weights from {path}")
