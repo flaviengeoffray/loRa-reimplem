@@ -13,6 +13,8 @@
 \usepackage[T1]{fontenc}
 \usepackage[french]{babel}
 \usepackage{booktabs}
+\usepackage{svg}
+\usepackage{adjustbox}
 \usepackage{tikz}
 \usetikzlibrary{positioning, shapes.geometric, arrows.meta}
 \usepackage{listings}
@@ -49,8 +51,8 @@
 % Informations de la présentation
 \title[Implémentation de LoRA]{Low-Rank Adaptation (LoRA) \\ pour les LLMs}
 \subtitle{Deep Neural Network}
-\author[Ton Nom]{ Flavien Geoffray - Lucas Duport - Aurélien Daudin - Eugénie Beauvillain - Arthur Courselle}
-\institute[Ton École]{SCIA 2026}
+\author[EPITA]{ Flavien Geoffray - Lucas Duport - Aurélien Daudin - Eugénie Beauvillain - Arthur Courselle}
+\institute[]{SCIA 2026}
 \date{\today}
 
 \begin{document}
@@ -70,9 +72,14 @@
 \end{frame}
 
 % =========================================================================
-% SECTION 1: CONTEXTE & BASELINE (5 min)
+% SECTION 1: CONTEXTE & BASELINE (5 min) - Eugenie Beauvillain
 % =========================================================================
 \section{Contexte et Problématique}
+
+\begin{frame}
+    \centering
+    \LARGE \textbf{Contexte et Problématique} \\
+\end{frame}
 
 \begin{frame}{Le Fine-Tuning}
     Le \textbf{Fine-Tuning} est une étape du \textit{Transfer Learning} consistant à adapter un modèle pré-entraîné à une tâche spécifique.
@@ -120,6 +127,16 @@
     \end{itemize}
 \end{frame}
 
+% =========================================================================
+% SECTION 2: THÉORIE & MATHÉMATIQUES - Arthur Courselle
+% =========================================================================
+\section{Théorie et Mathématiques}
+
+\begin{frame}
+    \centering
+    \LARGE \textbf{Théorie et Mathématiques} \\
+\end{frame}
+
 \begin{frame}{Formulation Mathématique}
     \begin{alertblock}{La mise à jour des poids}
         Pour une couche pré-entraînée $W_0 \in \mathbb{R}^{d \times k}$, on modélise le changement de poids $\Delta W$ par le produit de deux matrices de rang $r$ :
@@ -165,9 +182,14 @@
 \end{frame}
 
 % =========================================================================
-% SECTION 2: IMPLÉMENTATION & MODÈLE (8 min)
+% SECTION 3: ARCHITECTURE & IMPLÉMENTATION - Lucas Duport
 % =========================================================================
 \section{Architecture et Implémentation}
+
+\begin{frame}
+    \centering
+    \LARGE \textbf{Architecture et Implémentation} \\
+\end{frame}
 
 \begin{frame}{Architecture Globale de la Solution}
     \begin{columns}
@@ -248,32 +270,149 @@ def _apply_lora_layers(self, module):
     \end{itemize}
 \end{frame}
 
-% SECTION 3: RÉSULTATS & ANALYSE (Placeholders)
-\section{Expérimentations et Analyse}
+% =========================================================================
+% SECTION 4: TECHNIQUE & PROTOCOLE - Aurélien Daudin
+% =========================================================================
+\section{Technique et Protocole}
+
+\begin{frame}
+    \centering
+    \LARGE \textbf{Technique et Protocole} \\
+\end{frame}
+
+\begin{frame}{Dataset \& EDA}
+    \textbf{Dataset :} Banking77
+    \begin{itemize}
+        \item Dataset de classification d'intentions bancaires.
+        \item \textbf{77 classes} (ex: \texttt{lost\_card}, \texttt{change\_pin}, \texttt{transfer\_money}).
+        \item Exemples de phrases : "I lost my card", "How do I change my pin?", "Can I transfer money?".
+        \item \textbf{Taille :} Dataset modéré (~13k exemples), idéal pour tester l'efficacité du Fine-Tuning avec peu de données.
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    
+    \textbf{Analyse Exploratoire :}
+    \begin{itemize}
+        \item Classes équilibrées ? (À vérifier/illustrer si possible).
+        \item Longueur moyenne des séquences.
+    \end{itemize}
+\end{frame}
 
 \begin{frame}{Protocole Expérimental}
-    TODO
+    \textbf{Modèle :} DistilGPT-2 (Causal LM).
+    \newline
+    \textbf{Comparaison :}
+    \begin{itemize}
+        \item \textbf{Baseline :} Zéro-shot sans entraînement.
+        \item \textbf{Full Fine-Tuning :} Entraînement de 100\% des paramètres (82M).
+        \item \textbf{LoRA :} Entraînement de 0.36\% des paramètres (rang $r=8$).
+    \end{itemize}
+    \newline
+    \textbf{Métriques :}
+    \begin{itemize}
+        \item Accuracy (Précision).
+        \item Temps d'entraînement.
+        \item Consommation VRAM (Pic mémoire).
+        \item Taille des poids sauvegardés.
+    \end{itemize}
 \end{frame}
 
-\begin{frame}{Résultats}
-    TODO
+% ============================================================================
+% SECTION 5: RÉSULTATS & CONCLUSION - Flavien Geoffray
+% ============================================================================
+\section{Résultats et Conclusion}
+
+\begin{frame}
+    \centering
+    \LARGE \textbf{Résultats et Conclusion} \\
 \end{frame}
 
-\begin{frame}{Analyse Critique : Ce qui a fonctionné / Échoué}
-TO DO
+\begin{frame}{Résultats - DistilGPT-2}
+    \begin{table}
+        \centering
+        \begin{tabular}{l c c c}
+            \toprule
+            \textbf{Méthode} & \textbf{Précision} & \textbf{Temps (s)} & \textbf{Paramètres Entraînables} \\
+            \midrule
+            Baseline & 0.00\% & 0.00 & 0 \\
+            Full Fine-Tuning & \textbf{91.23\%} & 931.70 & 81,912,576 \\
+            LoRA & 88.57\% & 935.68 & \textbf{294,912} \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+
+\end{frame}
+
+\begin{frame}{Comparaison des Résultats}
+    \centering
+    \includegraphics[width=0.9\textwidth]{output.png}
+\end{frame}
+
+\begin{frame}{Analyse des Performances}
+    \begin{itemize}
+        \item \textbf{Pourquoi une précision similaire ?}
+        \begin{itemize}
+            \item L'adaptation aux tâches spécifiques réside souvent dans un sous-espace de "rang faible".
+            \item LoRA capture les directions de mise à jour les plus significatives sans modifier la base de connaissances du modèle ($W_0$).
+        \end{itemize}
+        \vspace{0.4cm}
+        \item \textbf{Pourquoi un temps d'entraînement similaire ?}
+        \begin{itemize}
+            \item \textbf{Passage Forward/Backward :} Le modèle doit toujours traiter la matrice de poids originale (gelée) à chaque itération.
+            \item \textbf{Overhead :} L'ajout de la branche parallèle ($A$ et $B$) introduit un léger surcoût de calcul qui compense la réduction du nombre de gradients à stocker.
+        \end{itemize}
+        \vspace{0.4cm}
+        \item \textbf{Synthèse :} Le gain de LoRA n'est pas la vitesse de calcul, mais la \textbf{réduction massive de l'empreinte mémoire (VRAM)} et du stockage des checkpoints.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Consommation Mémoire (VRAM) et Stockage}
+    \begin{columns}
+        \column{0.6\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{memory_usage.png}
+        
+        \column{0.4\textwidth}
+        \begin{block}{Efficacité de Stockage}
+            \begin{itemize}
+                \item \textbf{Full FT :} 312.50 MB
+                \item \textbf{LoRA :} 1.14 MB
+                \item \textbf{Gain :} \textcolor{blue}{\textbf{274x plus léger}}
+            \end{itemize}
+        \end{block}
+    \end{columns}
 \end{frame}
 
 % =========================================================================
-% SECTION 4: DEMO & CONCLUSION (3 min)
+% SECTION 6: DÉMONSTRATION & CONCLUSION
 % =========================================================================
-\section{Démonstration et Conclusion}
+%\section{Démonstration et Conclusion}
 
 \begin{frame}{Démonstration}
- TODO
-\end{frame}
+    TODO
+\end{frame} 
 
 \begin{frame}{Conclusion}
-TODO
+    \begin{block}{Bilan}
+        Nous avons réussi à implémenter LoRA "from scratch" et à valider ses promesses :
+        \begin{itemize}
+            \item \textbf{Performance maintenue} (précision similaire).
+            \item \textbf{Stockage révolutionné} (1.14 MB au lieu de 300+ MB).
+            \item \textbf{Flexibilité} : Architecture modulaire compatible avec tout modèle PyTorch.
+        \end{itemize}
+    \end{block}
+
+    \begin{itemize}
+        \item \textbf{Ouvertures :}
+        \begin{itemize}
+            \item \textbf{QLoRA :} Combinaison avec la quantification (4-bit) pour réduire encore plus l'empreinte mémoire.
+            \item \textbf{RSLoRA :} Rank-Stabilized LoRA, qui optimise le facteur de scaling alpha pour garantir une meilleure stabilité et de meilleures performances lorsque l'on augmente le rang.
+        \end{itemize}
+    \end{itemize}
+    
+    \vspace{0.5cm}
+    \centering
+    \textbf{\Large Merci de votre attention !}
 \end{frame}
 
 \end{document}
