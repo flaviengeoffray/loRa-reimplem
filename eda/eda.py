@@ -1,20 +1,18 @@
-import pandas as pd
-import numpy as np
+import warnings
+
 import matplotlib.pyplot as plt
 import seaborn as sns
 from datasets import load_dataset
-from wordcloud import WordCloud
-from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
 from sklearn.decomposition import TruncatedSVD
-import warnings
+from sklearn.feature_extraction.text import CountVectorizer, TfidfVectorizer
+from wordcloud import WordCloud
 
+DATASET_ID = "banking77"
 warnings.filterwarnings("ignore")
-
-DATASET_ID = "mteb/banking77"
 sns.set_theme(style="whitegrid")
 
 print(f"--- 1. Loading {DATASET_ID} ---")
-dataset = load_dataset(DATASET_ID, trust_remote_code=True)
+dataset = load_dataset(DATASET_ID)
 df = dataset['train'].to_pandas()
 
 if hasattr(dataset["train"].features["label"], "names"):
@@ -113,5 +111,3 @@ plt.legend(title="Top 5 Intents")
 plt.tight_layout()
 plt.savefig("eda_4_semantic_projection.png")
 print("Saved eda_4_semantic_projection.png")
-
-print("\n--- Advanced EDA Complete ---")
