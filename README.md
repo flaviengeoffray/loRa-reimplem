@@ -1,4 +1,3 @@
-# LoRA Reimplementation
 
 A practical reimplementation of the **Low-Rank Adaptation (LoRA)** paper for efficient fine-tuning of Large Language Models. This project focuses on fine-tuning `distilgpt2` on the **Banking77** dataset.
 
