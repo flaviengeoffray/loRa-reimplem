@@ -58,7 +58,9 @@ class LoRATrainer:
         self.metric_f1 = evaluate.load("f1")
 
         # TensorBoard logging
-        self.writer = SummaryWriter(log_dir=os.path.join(config.output_dir, "runs"))
+        from datetime import datetime
+        run_name = datetime.now().strftime("%Y%m%d-%H%M%S")
+        self.writer = SummaryWriter(log_dir=os.path.join(config.output_dir, "runs", run_name))
 
     def train(self):
         # Baseline evaluation
@@ -197,36 +199,6 @@ class LoRATrainer:
         f1 = self.metric_f1.compute(
             predictions=pred_ids, references=ref_ids, average="weighted"
         )["f1"]
-
-        # Log metrics in TensorBoard
-        self.writer.add_scalar(
-            "Eval/Accuracy",
-            accuracy,
-            self.model.model.config.epoch
-            if hasattr(self.model.model.config, "epoch")
-            else 0,
-        )
-        self.writer.add_scalar(
-            "Eval/Precision",
-            precision,
-            self.model.model.config.epoch
-            if hasattr(self.model.model.config, "epoch")
-            else 0,
-        )
-        self.writer.add_scalar(
-            "Eval/Recall",
-            recall,
-            self.model.model.config.epoch
-            if hasattr(self.model.model.config, "epoch")
-            else 0,
-        )
-        self.writer.add_scalar(
-            "Eval/F1",
-            f1,
-            self.model.model.config.epoch
-            if hasattr(self.model.model.config, "epoch")
-            else 0,
-        )
 
         return {
             "accuracy": accuracy,

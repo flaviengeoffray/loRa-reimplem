@@ -90,36 +90,5 @@ def train(
     console.print("[bold green]Training complete![/bold green]")
 
 
-@app.command()
-def validate_config(
-    config_path: Path = typer.Argument(..., help="Path to the YAML configuration file"),
-):
-    """
-    [bold yellow]Validate[/bold yellow] a LoRA YAML configuration file.
-    """
-    if not config_path.exists():
-        console.print(
-            f"[bold red]Error:[/bold red] Configuration file {config_path} not found."
-        )
-        raise typer.Exit(code=1)
-
-    try:
-        config = LoRAConfig.from_yaml(config_path)
-        console.print(
-            f"[bold green]Success:[/bold green] Configuration file {config_path} is valid."
-        )
-
-        table = Table(show_header=True, header_style="bold cyan")
-        table.add_column("Parameter")
-        table.add_column("Value")
-        for key, value in asdict(config).items():
-            table.add_row(key, str(value))
-        console.print(table)
-
-    except Exception as e:
-        console.print(f"[bold red]Invalid config:[/bold red] {e}")
-        raise typer.Exit(code=1)
-
-
 if __name__ == "__main__":
     app()
