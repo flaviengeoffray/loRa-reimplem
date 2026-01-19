@@ -1,9 +1,0 @@
-rank: 16
-alpha: 32
-dropout: 0.1
-use_rslora: true
-bias: "none"
-target_modules: 
-  - "query"
-  - "value"
-exclude_modules: null
