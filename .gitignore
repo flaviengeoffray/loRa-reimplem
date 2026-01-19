@@ -4,3 +4,4 @@ outputs
 *.egg-info
 runs
 *.csv
+.DS_Store
