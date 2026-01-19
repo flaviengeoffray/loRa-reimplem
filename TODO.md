@@ -11,7 +11,7 @@ Réimplémentation de LoRA (Low-Rank Adaptation) pour le fine-tuning efficace de
 ### Phase 1 : Préparation & Compréhension
 
 - [X] Lire le papier original : *LoRA: Low-Rank Adaptation of Large Language Models* (Hu et al., Microsoft)
-- [X] Préparer l'environnement avec RoBERTa-base
+- [X] Préparer l'environnement avec DistilGPT2
 - [X] Télécharger et préparer le dataset **Banking77** (77 classes de classification d'intentions)
 
 ---
@@ -34,9 +34,12 @@ Réimplémentation de LoRA (Low-Rank Adaptation) pour le fine-tuning efficace de
 
 ### Phase 3 : Training Loop
 
-- [ ] Freeze : `requires_grad = False` pour tous les paramètres sauf LoRA
-- [ ] Optimizer : Passer uniquement les paramètres LoRA à AdamW
-- [ ] Lancer l'entraînement sur plusieurs époques
+- [X] Freeze : `requires_grad = False` pour tous les paramètres sauf LoRA
+- [X] Optimizer : Passer uniquement les paramètres LoRA à AdamW
+- [X] Lancer l'entraînement sur plusieurs époques
+- [X] Changements non prévus:
+  - [X] Passer sur distilgpt2 pour avoir un modèle causal
+  - [X] Se passer de la tête de classification pour réellement évaluer les capacités de notre modèle.
 
 ---
 
@@ -44,18 +47,18 @@ Réimplémentation de LoRA (Low-Rank Adaptation) pour le fine-tuning efficace de
 
 #### 4.1 Baseline
 
-- [ ] Évaluer RoBERTa-base sans fine-tuning sur Banking77
+- [X] Évaluer sans fine-tuning sur Banking77
 
-#### 4.2 Full Fine-Tuning (RoBERTa)
+#### 4.2 Full Fine-Tuning (DistilGPT2)
 
-- [ ] Entraîner RoBERTa complet sur Banking77
+- [ ] Entraîner full fine tuning sur Banking77
 - [ ] Mesurer :
   - [ ] Temps d'entraînement
   - [ ] Temps d'inférence
   - [ ] Métriques de performance (accuracy, F1-score)
   - [ ] Mémoire GPU utilisée
 
-#### 4.3 LoRA Fine-Tuning (RoBERTa)
+#### 4.3 LoRA Fine-Tuning (DistilGPT2)
 
 - [ ] Entraîner avec LoRA sur Banking77
 - [ ] Mesurer les mêmes métriques que le full fine-tuning

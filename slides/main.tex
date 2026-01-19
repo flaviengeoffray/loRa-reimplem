@@ -1,0 +1,283 @@
+\documentclass[aspectratio=169, 10pt]{beamer}
+
+% Configuration du thème : PASSAGE AU BLEU
+\usetheme{Madrid}
+\usecolortheme{whale} % Thème de couleur bleu foncé et blanc (très lisible)
+% Alternative plus claire : \usecolortheme{seahorse}
+
+% Ajustement des marges (Padding)
+\setbeamersize{text margin left=1.2cm, text margin right=1.2cm}
+
+% Packages nécessaires
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning, shapes.geometric, arrows.meta}
+\usepackage{listings}
+\usepackage{xcolor}
+
+% Configuration pour l'affichage du code Python
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{backcolour}{rgb}{0.96,0.96,0.98} % Fond très légèrement bleuté
+\definecolor{deepblue}{rgb}{0,0,0.8}
+\definecolor{deepred}{rgb}{0.6,0,0} % On garde le rouge pour les "strings" du code (standard IDE)
+\definecolor{deepgreen}{rgb}{0,0.5,0}
+\definecolor{myblue}{rgb}{0.1, 0.3, 0.7} % Un bleu personnalisé pour le texte
+
+\lstset{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{deepgreen},
+    keywordstyle=\color{deepblue},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{deepred}, 
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2,
+    language=Python
+}
+
+% Informations de la présentation
+\title[Implémentation de LoRA]{Low-Rank Adaptation (LoRA) \\ pour les LLMs}
+\subtitle{Deep Neural Network}
+\author[Ton Nom]{ Flavien Geoffray - Lucas Duport - Aurélien Daudin - Eugénie Beauvillain - Arthur Courselle}
+\institute[Ton École]{SCIA 2026}
+\date{\today}
+
+\begin{document}
+
+% -------------------------------------------------------------------------
+% SLIDE DE TITRE
+% -------------------------------------------------------------------------
+\begin{frame}
+    \titlepage
+\end{frame}
+
+% -------------------------------------------------------------------------
+% SOMMAIRE
+% -------------------------------------------------------------------------
+\begin{frame}{Sommaire}
+    \tableofcontents
+\end{frame}
+
+% =========================================================================
+% SECTION 1: CONTEXTE & BASELINE (5 min)
+% =========================================================================
+\section{Contexte et Problématique}
+
+\begin{frame}{Le Fine-Tuning}
+    Le \textbf{Fine-Tuning} est une étape du \textit{Transfer Learning} consistant à adapter un modèle pré-entraîné à une tâche spécifique.
+
+    \begin{itemize}
+        \item \textbf{Pré-entraînement :} Le modèle apprend des connaissances générales sur un immense corpus de données.
+        \item \textbf{Spécialisation :} On entraîne le modèle sur un jeu de données restreint et ciblé (ex: analyse de sentiments, domaine médical).
+        \item \textbf{Méthode standard :} Mise à jour de l'intégralité des poids du réseau par rétropropagation.
+    \end{itemize}
+
+    \begin{block}{Objectif}
+        Transformer un modèle de langage généraliste en un expert performant.
+    \end{block}
+\end{frame}
+
+
+\begin{frame}{Les limites du Fine-Tuning}
+    \textbf{Problématique :}
+    \begin{itemize}
+        \item \textbf{Coût matériel :} Les modèles (LLaMA, GPT) ont des milliards de paramètres $\rightarrow$ VRAM saturée en \textit{Full Fine-Tuning}.
+        \item \textbf{Stockage massif :} Nécessité de sauvegarder une copie complète du modèle (plusieurs Go) pour chaque tâche spécifique.
+        \item \textbf{Inflexibilité en production :} 
+            \begin{itemize}
+                \item \textbf{Switching :} Changer de tâche nécessite de recharger l'intégralité du modèle en mémoire, créant une latence importante.
+                \item \textbf{Multi-expert :} Difficile de servir plusieurs tâches simultanément sur un même GPU car chaque "expert" requiert sa propre instance du modèle.
+            \end{itemize}
+        \item \textbf{Oubli Catastrophique :} Risque de dégradation des capacités généralistes du modèle initial au profit de la tâche cible.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{L'Approche LoRA (Low-Rank Adaptation)}
+    \textbf{Papier de référence :} \textit{LoRA: Low-Rank Adaptation of Large Language Models}, Hu et al. (Microsoft, 2021).
+    \vspace{0.3cm}
+
+    \textbf{Hypothèse clé :}
+    \begin{itemize}
+        \item Les changements de poids lors de l'adaptation ont une \textit{dimension intrinsèque faible}.
+    \end{itemize}
+    \begin{block}{Définition}
+        Un système a une dimension intrinsèque faible si ses variations peuvent être décrites par un petit nombre de variables, malgré un grand nombre de paramètres apparents.
+    \end{block}
+    \begin{itemize}
+        \item On n'a pas besoin de modifier la matrice $W$ entière, mais juste une approximation de rang $r$.
+        \item Cette approche permet de réduire drastiquement le nombre de paramètres entraînables (souvent par un facteur 10 000).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Formulation Mathématique}
+    \begin{alertblock}{La mise à jour des poids}
+        Pour une couche pré-entraînée $W_0 \in \mathbb{R}^{d \times k}$, on modélise le changement de poids $\Delta W$ par le produit de deux matrices de rang $r$ :
+        $$ W = W_0 + \Delta W = W_0 + B A $$
+        Où $B \in \mathbb{R}^{d \times r}$ et $A \in \mathbb{R}^{r \times k}$ avec le rang $r \ll \min(d, k)$.
+    \end{alertblock}
+
+    \begin{itemize}
+        \item \textbf{Gel des poids :} $W_0$ est fixé et ne reçoit aucun gradient.
+        \item \textbf{Entraînement :} Seules les matrices $A$ et $B$ sont optimisées.
+        \item \textbf{Initialisation :} $A$ suit une distribution gaussienne et $B$ est initialisée à zéro, garantissant que $\Delta W = 0$ au début de l'entraînement.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Schéma de fonctionnement de LoRA}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \begin{center}
+            \includegraphics[width=0.7\textwidth]{figure1.pdf}
+        \end{center}
+
+        \column{0.5\textwidth}
+        \textbf{Fonctionnement :}
+        \begin{itemize}
+            \item \textbf{Calcul parallèle :} L'entrée $x$ est projetée simultanément par $W_0$ et par la paire $(A, B)$.
+            \item \textbf{Goulot d'étranglement :} La dimension $r$ force le modèle à apprendre les changements les plus significatifs.
+            \item \textbf{Fusion :} En production, on peut fusionner les poids ($W = W_0 + BA$) pour que l'inférence soit aussi rapide que le modèle original, sans calculs supplémentaires.
+        \end{itemize}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Notre Projet : Objectifs et Démarche}
+    L'objectif de ce projet est de mettre en pratique la théorie de LoRA à travers une implémentation concrète et une étude comparative.
+
+    \begin{block}{Ce que nous avons réalisé}
+        \begin{itemize}
+            \item \textbf{Développement :} Création d'une couche \texttt{LoRALinear} modulaire en PyTorch pour l'injecter dans des modèles existants.
+            \item \textbf{Intégration :} Application de la méthode sur un modèle de langage (type GPT-2) pour observer l'adaptation des poids.
+            \item \textbf{Expérimentation :} Fine-tuning sur une tâche spécifique (ex: classification de texte) en ne mettant à jour qu'une fraction infime des paramètres.
+            \item \textbf{Analyse :} Comparaison des performances, de l'usage de la VRAM et du temps d'entraînement par rapport à un fine-tuning complet.
+        \end{itemize}
+    \end{block}
+\end{frame}
+
+% =========================================================================
+% SECTION 2: IMPLÉMENTATION & MODÈLE (8 min)
+% =========================================================================
+\section{Architecture et Implémentation}
+
+\begin{frame}{Architecture Globale de la Solution}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \centering
+        \includegraphics[width=0.8\textwidth]{figure1.pdf}
+        
+        \column{0.5\textwidth}
+        \textbf{Principe de Fonctionnement :}
+        \begin{enumerate}
+            \item On gèle les poids du modèle pré-entraîné ($W_0$).
+            \item On ajoute une branche parallèle (Bypass) composée de deux matrices de rang faible $A$ et $B$.
+            \item La sortie est la somme des deux branches : $h = W_0 x + \frac{\alpha}{r} BA x$.
+        \end{enumerate}
+        \vspace{0.2cm}
+        \textit{Seuls $A$ et $B$ accumulent des gradients.}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{Implémentation : Structure des Classes}
+    TODO ?
+\end{frame}
+
+\begin{frame}{Rôle et Utilité des Hyperparamètres}
+    L'efficacité de LoRA repose sur le réglage fin de ses paramètres.
+    
+    \begin{table}
+        \centering
+        \small
+        \begin{tabular}{l p{7cm}}
+            \toprule
+            \textbf{Paramètre} & \textbf{Rôle et Impact} \\
+            \midrule
+            \textbf{Rank ($r$)} & \textbf{Complexité du modèle.} Un $r$ faible (ex: 8) suffit souvent pour le NLP. Augmenter $r$ améliore la capacité d'apprentissage mais augmente la VRAM. \\
+            \midrule
+            \textbf{Alpha ($\alpha$)} & \textbf{Facteur d'échelle.} Le scale est $\frac{\alpha}{r}$. Il agit comme un \textit{learning rate} pour la branche LoRA. Si on change $r$, on garde $\alpha$ constant pour maintenir une amplitude de gradient stable. \\
+            \midrule
+            \textbf{Dropout} & \textbf{Régularisation.} Appliqué à l'entrée de la branche LoRA (typiquement 0.1) pour éviter l'overfitting sur les petites tâches. \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+
+    \begin{alertblock}{Pourquoi scaler par $\frac{\alpha}{r}$ ?}
+        Cela permet de changer la valeur de $r$ lors des expériences sans avoir à réajuster tous les autres hyperparamètres (learning rate, etc.).
+    \end{alertblock}
+\end{frame}
+
+\begin{frame}[fragile]{Mécanisme d'Injection Dynamique}
+    Nous ne réécrivons pas le modèle entier. Nous utilisons un "Wrapper" qui remplace les couches à la volée.
+
+\begin{lstlisting}[language=Python, title={Extrait de LoRAModelWrapper.\_apply\_lora\_layers}]
+def _apply_lora_layers(self, module):
+    for name, child in module.named_children():
+        # Si le module est une cible (ex: "query", "value")
+        if self._target_module_name_check(name):
+            
+            if isinstance(child, nn.Linear):
+                # 1. Création de la couche LoRA
+                lora_layer = LoRALinear(..., rank=8)
+                
+                # 2. Copie des poids pré-entraînés (Frozen)
+                lora_layer.weight.data = child.weight.data
+                
+                # 3. Remplacement dans le graphe PyTorch
+                setattr(module, name, lora_layer)
+\end{lstlisting}
+    Ce mécanisme permet d'adapter n'importe quelle architecture (BERT, RoBERTa, GPT) tant que les noms des modules sont connus.
+\end{frame}
+
+\begin{frame}{Fusion des Poids (Weight Merging)}
+    Une fonctionnalité critique pour le déploiement est la méthode \texttt{merge\_weights()}.
+    
+    \begin{block}{Le Concept}
+        Au lieu de garder deux branches lors de l'inférence (ce qui ralentirait le calcul), on fusionne mathématiquement les matrices :
+        $$ W_{final} = W_{base} + (B \times A) \cdot \frac{\alpha}{r} $$
+    \end{block}
+
+    \textbf{Conséquences :}
+    \begin{itemize}
+        \item \textbf{Latence Zéro :} Le modèle déployé a exactement la même architecture et la même vitesse que le modèle original.
+        \item \textbf{Portabilité :} On peut sauvegarder le modèle fusionné comme un modèle standard HuggingFace.
+    \end{itemize}
+\end{frame}
+
+% SECTION 3: RÉSULTATS & ANALYSE (Placeholders)
+\section{Expérimentations et Analyse}
+
+\begin{frame}{Protocole Expérimental}
+    TODO
+\end{frame}
+
+\begin{frame}{Résultats}
+    TODO
+\end{frame}
+
+\begin{frame}{Analyse Critique : Ce qui a fonctionné / Échoué}
+TO DO
+\end{frame}
+
+% =========================================================================
+% SECTION 4: DEMO & CONCLUSION (3 min)
+% =========================================================================
+\section{Démonstration et Conclusion}
+
+\begin{frame}{Démonstration}
+ TODO
+\end{frame}
+
+\begin{frame}{Conclusion}
+TODO
+\end{frame}
+
+\end{document}
