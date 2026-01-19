@@ -253,18 +253,112 @@ def _apply_lora_layers(self, module):
 \end{frame}
 
 % SECTION 3: RÉSULTATS & ANALYSE (Placeholders)
-\section{Expérimentations et Analyse}
+\section{Analyse Exploratoire}
 
-\begin{frame}{Protocole Expérimental}
-    TODO
+\begin{frame}{Le Dataset : Banking77}
+
+\textbf{Source :} PolyAI Banking77 - Dataset de classification d'intentions bancaires.
+
+\begin{block}{Caractéristiques principales}
+
+\begin{itemize}
+
+\item \textbf{Nombre d'exemples :} 9,993 requêtes client
+
+\item \textbf{Nombre de classes :} 77 intentions distinctes (ex: \textit{card arrival}, \textit{transfer money}, \textit{exchange rate})
+
+\item \textbf{Pas de doublons :} Diversité garantie
+
+\item \textbf{Tâche :} Classification multi-classe de requêtes en langage naturel
+
+\end{itemize}
+
+\end{block}
+
+\textbf{Motivation :} Banking77 représente un cas réaliste de fine-tuning spécialisé dans le domaine bancaire, avec une dimensionnalité de sortie élevée (77 classes), idéal pour tester l'efficacité de LoRA.
+
 \end{frame}
 
-\begin{frame}{Résultats}
-    TODO
+\begin{frame}{Analyse 1 : Distribution des Classes}
+
+\textbf{Observation :} Les classes sont \textbf{relativement équilibrées} (entre 40 et 180 exemples par classe). Cet équilibre facilite le fine-tuning sans nécessiter de rééchantillonnage agressif.
+
 \end{frame}
 
-\begin{frame}{Analyse Critique : Ce qui a fonctionné / Échoué}
-TO DO
+\begin{frame}{Analyse 2 : Longueur des Requêtes}
+
+\begin{center}
+
+\includegraphics[width=0.55\textwidth]{eda_1_length_boxplot.png}
+
+\end{center}
+
+\textbf{Observation :} 
+
+\begin{itemize}
+
+\item Requêtes très \textbf{courtes}.
+
+\item Petite fenêtre de contexte, réduisant le coût computationnel lors du fine-tuning.
+
+\item La \textbf{discrimination repose donc sur des mots-clés spécifiques}, favorable pour LoRA.
+
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{Analyse 3 : Phrases Communes (Bigrams)}
+
+\begin{center}
+
+\includegraphics[width=0.6\textwidth]{eda_2_top_bigrams.png}
+
+\end{center}
+
+\textbf{Insight :} Les expressions \textit{``exchange rate''}, \textit{``new card''}, \textit{``card payment''} dominent :
+
+\begin{itemize}
+
+\item Le modèle doit apprendre à \textbf{déployer des adaptations précises} pour distinguer.
+
+\item LoRA devrait concentrer les changements sur ces \textbf{régions sémantiques cruciales}.
+
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{Analyse 4 : Projection Sémantique (TF-IDF + SVD)}
+
+\begin{center}
+
+\includegraphics[width=0.5\textwidth]{eda_4_semantic_projection.png}
+
+\end{center}
+
+\textbf{Résultat clé :} Les \textbf{intents se chevauchent} dans l'espace sémantique.
+
+\begin{itemize}
+
+\item \textbf{Implication :} LoRA doit apprendre des frontières de décision subtiles.
+
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{Synthèse EDA}
+
+\begin{block}{Conclusion pour LoRA}
+
+\begin{itemize}
+
+\item Les classes se chevauchent sémantiquement, exigeant une adaptation véritable.
+
+\item \textbf{Avantage LoRA :} Les requêtes brèves et le vocabulaire ciblé permettent à LoRA de concentrer ses \textbf{low-rank updates} sur les régions décisives.
+
+\end{itemize}
+
+\end{block}
+
 \end{frame}
 
 % =========================================================================
