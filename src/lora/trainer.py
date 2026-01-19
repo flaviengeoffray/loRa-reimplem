@@ -17,13 +17,20 @@ from lora.wrapper import LoRAModelWrapper
 
 class LoRATrainer:
     def __init__(
-        self, config, train_dataloader, eval_dataloader, device="cpu", label_names=None
+        self,
+        config,
+        train_dataloader,
+        eval_dataloader,
+        device="cpu",
+        label_names=None,
+        use_lora=True,
     ):
         self.config = config
         self.train_dataloader = train_dataloader
         self.eval_dataloader = eval_dataloader
         self.device = torch.device(device)
         self.label_names = label_names
+        self.use_lora = use_lora
 
         # Load base model for causal LM
         self.base_model = AutoModelForCausalLM.from_pretrained(config.model_name)
@@ -35,8 +42,15 @@ class LoRATrainer:
             self.tokenizer.pad_token = self.tokenizer.eos_token
             self.base_model.config.pad_token_id = self.base_model.config.eos_token_id
 
-        # Wrap with LoRA
-        self.model = LoRAModelWrapper(self.base_model, config)
+        # Wrap with LoRA if requested
+        if self.use_lora:
+            self.model = LoRAModelWrapper(self.base_model, config)
+        else:
+            self.model = self.base_model
+            # Ensure all gradients are enabled for full fine-tuning
+            for param in self.model.parameters():
+                param.requires_grad = True
+
         self.model.to(self.device)
 
         # Optimizer - only optimize trainable parameters
@@ -59,13 +73,30 @@ class LoRATrainer:
 
         # TensorBoard logging
         from datetime import datetime
-        run_name = datetime.now().strftime("%Y%m%d-%H%M%S")
-        self.writer = SummaryWriter(log_dir=os.path.join(config.output_dir, "runs", run_name))
 
-    def train(self):
+        run_name = datetime.now().strftime("%Y%m%d-%H%M%S")
+        suffix = "lora" if use_lora else "full_ft"
+        self.writer = SummaryWriter(
+            log_dir=os.path.join(config.output_dir, "runs", f"{run_name}_{suffix}")
+        )
+
+
+    def _get_memory_usage(self):
+        """Returns memory usage in MB"""
+        if self.device.type == "cuda":
+            return torch.cuda.memory_allocated(self.device) / 1024 / 1024
+        elif self.device.type == "mps":
+            return torch.mps.current_allocated_memory() / 1024 / 1024
+        else:
+            return 0.0
+
+    def train(self, evaluate=True):
         # Baseline evaluation
-        eval_results = self.evaluate()
-        print(f"Baseline Evaluation: {eval_results}", flush=True)
+        if evaluate:
+            eval_results = self.evaluate()
+            print(f"Baseline Evaluation: {eval_results}", flush=True)
+
+        memory_history = []  # Track memory usage during training
 
         for epoch in range(self.config.num_epochs):
             self.model.train()
@@ -94,29 +125,44 @@ class LoRATrainer:
                     # Log training loss
                     global_step = epoch * len(self.train_dataloader) + progress_bar.n
                     self.writer.add_scalar("Train/Loss", loss.item(), global_step)
+                    
+                    # Track memory usage
+                    mem_usage = self._get_memory_usage()
+                    memory_history.append({
+                        "step": global_step,
+                        "memory_mb": mem_usage
+                    })
 
             avg_loss = total_loss / len(self.train_dataloader)
             print(f"Epoch {epoch + 1} Average Loss: {avg_loss:.4f}", flush=True)
 
             # Evaluation
-            eval_results = self.evaluate()
-            print(f"Epoch {epoch + 1} Evaluation: {eval_results}", flush=True)
+            if evaluate:
+                eval_results = self.evaluate()
+                print(f"Epoch {epoch + 1} Evaluation: {eval_results}", flush=True)
 
-            # Log metrics
-            for key, value in eval_results.items():
-                self.writer.add_scalar(f"Eval/{key.capitalize()}", value, epoch + 1)
+                # Log metrics
+                for key, value in eval_results.items():
+                    self.writer.add_scalar(f"Eval/{key.capitalize()}", value, epoch + 1)
             self.writer.flush()
 
         # Save checkpoint
         self.save_checkpoint(epoch)
+        
+        # Return memory history for visualization
+        return memory_history
 
     def evaluate(self):
         self.model.eval()
         all_predictions = []
         all_references = []
 
-        # For evaluation, we need the original label names for references
-        # and we need to generate from the prompt
+        # Access the underlying HF model for generation
+        if self.use_lora:
+            generation_model = self.model.model
+        else:
+            generation_model = self.model
+
         with tqdm(self.eval_dataloader, desc="Evaluating") as pbar:
             for batch in pbar:
                 input_ids = batch["input_ids"].to(self.device)
@@ -135,7 +181,7 @@ class LoRATrainer:
                     prompt_mask = attention_mask[i : i + 1, :prompt_end_idx]
 
                     with torch.no_grad():
-                        generated_ids = self.model.model.generate(
+                        generated_ids = generation_model.generate(
                             input_ids=prompt_ids,
                             attention_mask=prompt_mask,
                             max_new_tokens=24,  # Banking77 labels are mostly short
@@ -174,7 +220,6 @@ class LoRATrainer:
                     all_references.append(ref_text)
 
         # Calculate metrics
-        # To use precision/recall/f1, we need to map labels to integers if they aren't already
         unique_labels = sorted(list(set(all_predictions + all_references)))
         label2id = {label: i for i, label in enumerate(unique_labels)}
 
@@ -212,6 +257,13 @@ class LoRATrainer:
         checkpoint_path = os.path.join(
             self.config.output_dir, f"checkpoint-epoch-{epoch + 1}.pt"
         )
-        self.model.save_model(checkpoint_path)
-        print(f"Saved checkpoint to {checkpoint_path}")
+
+        if self.use_lora:
+            self.model.save_model(checkpoint_path)
+            print(f"Saved LoRA weights to {checkpoint_path}")
+        else:
+            # For full fine-tuning, save like LoRA for fair size comparison
+            torch.save(self.model.state_dict(), checkpoint_path)
+            print(f"Saved Full Model weights to {checkpoint_path}")
+
         sys.stdout.flush()

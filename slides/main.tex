@@ -187,10 +187,6 @@
     \end{columns}
 \end{frame}
 
-\begin{frame}{Implémentation : Structure des Classes}
-    TODO ?
-\end{frame}
-
 \begin{frame}{Rôle et Utilité des Hyperparamètres}
     L'efficacité de LoRA repose sur le réglage fin de ses paramètres.
     
@@ -248,7 +244,7 @@ def _apply_lora_layers(self, module):
     \textbf{Conséquences :}
     \begin{itemize}
         \item \textbf{Latence Zéro :} Le modèle déployé a exactement la même architecture et la même vitesse que le modèle original.
-        \item \textbf{Portabilité :} On peut sauvegarder le modèle fusionné comme un modèle standard HuggingFace.
+        \item \textbf{Portabilité :} On peut sauvegarder le modèle fusionné comme le modèle original.
     \end{itemize}
 \end{frame}
 
