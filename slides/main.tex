@@ -43,14 +43,15 @@
     showstringspaces=false,
     showtabs=false,                  
     tabsize=2,
-    language=Python
+    language=Python,
+    literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ç}{{\c{c}}}1 {œ}{{\oe}}1 {ù}{{\`u}}1 {É}{{\'E}}1 {È}{{\`E}}1 {À}{{\`A}}1 {Ç}{{\c{C}}}1 {Œ}{{\OE}}1 {û}{{\^u}}1 {ê}{{\^e}}1 {î}{{\^i}}1 {ô}{{\^o}}1
 }
 
 % Informations de la présentation
-\title[Implémentation de LoRA]{Low-Rank Adaptation (LoRA) \\ pour les LLMs}
-\subtitle{Deep Neural Network}
-\author[Ton Nom]{ Flavien Geoffray - Lucas Duport - Aurélien Daudin - Eugénie Beauvillain - Arthur Courselle}
-\institute[Ton École]{SCIA 2026}
+\title[Implémentation de LoRA]{Low-rank adaptation (LoRA) \\ pour les LLMs}
+\subtitle{Deep neural network}
+\author[SCIA 2026]{Arthur Courselle - Aurélien Daudin - Eugénie Beauvillain - Flavien Geoffray - Lucas Duport}
+\institute[EPITA]{SCIA 2026}
 \date{\today}
 
 \begin{document}
@@ -70,11 +71,13 @@
 \end{frame}
 
 % =========================================================================
-% SECTION 1: CONTEXTE & BASELINE (5 min)
+% SECTION 1: CONTEXTE & ÉTAT DE L'ART
 % =========================================================================
-\section{Contexte et Problématique}
+\section{Contexte et état de l'art}
 
-\begin{frame}{Le Fine-Tuning}
+\subsection{Le fine-tuning}
+
+\begin{frame}{Le fine-tuning}
     Le \textbf{Fine-Tuning} est une étape du \textit{Transfer Learning} consistant à adapter un modèle pré-entraîné à une tâche spécifique.
 
     \begin{itemize}
@@ -89,7 +92,7 @@
 \end{frame}
 
 
-\begin{frame}{Les limites du Fine-Tuning}
+\begin{frame}{Les limites du fine-tuning}
     \textbf{Problématique :}
     \begin{itemize}
         \item \textbf{Coût matériel :} Les modèles (LLaMA, GPT) ont des milliards de paramètres $\rightarrow$ VRAM saturée en \textit{Full Fine-Tuning}.
@@ -103,7 +106,8 @@
     \end{itemize}
 \end{frame}
 
-\begin{frame}{L'Approche LoRA (Low-Rank Adaptation)}
+\subsection{Transition vers LoRA}
+\begin{frame}{L'approche LoRA (Low-Rank Adaptation)}
     \textbf{Papier de référence :} \textit{LoRA: Low-Rank Adaptation of Large Language Models}, Hu et al. (Microsoft, 2021).
     \vspace{0.3cm}
 
@@ -120,7 +124,7 @@
     \end{itemize}
 \end{frame}
 
-\begin{frame}{Formulation Mathématique}
+\begin{frame}{Formulation mathématique}
     \begin{alertblock}{La mise à jour des poids}
         Pour une couche pré-entraînée $W_0 \in \mathbb{R}^{d \times k}$, on modélise le changement de poids $\Delta W$ par le produit de deux matrices de rang $r$ :
         $$ W = W_0 + \Delta W = W_0 + B A $$
@@ -134,7 +138,7 @@
     \end{itemize}
 \end{frame}
 
-\begin{frame}{Schéma de fonctionnement de LoRA}
+\begin{frame}{LoRA en un schéma}
     \begin{columns}
         \column{0.5\textwidth}
         \begin{center}
@@ -151,25 +155,37 @@
     \end{columns}
 \end{frame}
 
-\begin{frame}{Notre Projet : Objectifs et Démarche}
+\begin{frame}{Notre projet : objectifs et démarche}
     L'objectif de ce projet est de mettre en pratique la théorie de LoRA à travers une implémentation concrète et une étude comparative.
 
     \begin{block}{Ce que nous avons réalisé}
         \begin{itemize}
             \item \textbf{Développement :} Création d'une couche \texttt{LoRALinear} modulaire en PyTorch pour l'injecter dans des modèles existants.
-            \item \textbf{Intégration :} Application de la méthode sur un modèle de langage (type GPT-2) pour observer l'adaptation des poids.
-            \item \textbf{Expérimentation :} Fine-tuning sur une tâche spécifique (ex: classification de texte) en ne mettant à jour qu'une fraction infime des paramètres.
+            \item \textbf{Intégration :} Application de la méthode sur un modèle de langage pour observer l'adaptation des poids.
+            \item \textbf{Expérimentation :} Fine-tuning sur une tâche spécifique en ne mettant à jour qu'une fraction infime des paramètres.
             \item \textbf{Analyse :} Comparaison des performances, de l'usage de la VRAM et du temps d'entraînement par rapport à un fine-tuning complet.
         \end{itemize}
     \end{block}
 \end{frame}
 
 % =========================================================================
-% SECTION 2: IMPLÉMENTATION & MODÈLE (8 min)
+% SECTION 2: IMPLÉMENTATION TECHNIQUE
 % =========================================================================
-\section{Architecture et Implémentation}
+\section{Implémentation technique}
 
-\begin{frame}{Architecture Globale de la Solution}
+\subsection{Dataset : Banking77}
+
+\begin{frame}{Le dataset Banking77}
+    Pour évaluer notre implémentation, nous utilisons le dataset \textbf{Banking77}.
+    \begin{itemize}
+        \item \textbf{Domaine :} Intentions bancaires (customer service).
+        \item \textbf{Complexité :} 13 083 requêtes, \textbf{77 catégories} très fines.
+        \item \textbf{Défi :} Nombreuses classes se chevauchant, nécessitant une compréhension sémantique précise.
+        \item \textbf{Modèle utilisé :} \texttt{distilgpt2} (82M paramètres).
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Architecture de la solution}
     \begin{columns}
         \column{0.5\textwidth}
         \centering
@@ -187,11 +203,7 @@
     \end{columns}
 \end{frame}
 
-\begin{frame}{Implémentation : Structure des Classes}
-    TODO ?
-\end{frame}
-
-\begin{frame}{Rôle et Utilité des Hyperparamètres}
+\begin{frame}{Rôle et utilité des hyperparamètres}
     L'efficacité de LoRA repose sur le réglage fin de ses paramètres.
     
     \begin{table}
@@ -199,13 +211,11 @@
         \small
         \begin{tabular}{l p{7cm}}
             \toprule
-            \textbf{Paramètre} & \textbf{Rôle et Impact} \\
+            \textbf{Paramètre} & \textbf{Rôle} \\
             \midrule
             \textbf{Rank ($r$)} & \textbf{Complexité du modèle.} Un $r$ faible (ex: 8) suffit souvent pour le NLP. Augmenter $r$ améliore la capacité d'apprentissage mais augmente la VRAM. \\
             \midrule
             \textbf{Alpha ($\alpha$)} & \textbf{Facteur d'échelle.} Le scale est $\frac{\alpha}{r}$. Il agit comme un \textit{learning rate} pour la branche LoRA. Si on change $r$, on garde $\alpha$ constant pour maintenir une amplitude de gradient stable. \\
-            \midrule
-            \textbf{Dropout} & \textbf{Régularisation.} Appliqué à l'entrée de la branche LoRA (typiquement 0.1) pour éviter l'overfitting sur les petites tâches. \\
             \bottomrule
         \end{tabular}
     \end{table}
@@ -215,10 +225,11 @@
     \end{alertblock}
 \end{frame}
 
-\begin{frame}[fragile]{Mécanisme d'Injection Dynamique}
-    Nous ne réécrivons pas le modèle entier. Nous utilisons un "Wrapper" qui remplace les couches à la volée.
+\subsection{Wrapper sur PyTorch}
+\begin{frame}[fragile]{Wrapper sur PyTorch}
+    Nous ne réécrivons pas le modèle entier. Nous utilisons un wrapper qui remplace les couches ciblées par notre couche LoRA.
 
-\begin{lstlisting}[language=Python, title={Extrait de LoRAModelWrapper.\_apply\_lora\_layers}]
+\begin{lstlisting}[language=Python, title={Extrait de LoRAModelWrapper}]
 def _apply_lora_layers(self, module):
     for name, child in module.named_children():
         # Si le module est une cible (ex: "query", "value")
@@ -234,10 +245,11 @@ def _apply_lora_layers(self, module):
                 # 3. Remplacement dans le graphe PyTorch
                 setattr(module, name, lora_layer)
 \end{lstlisting}
-    Ce mécanisme permet d'adapter n'importe quelle architecture (BERT, RoBERTa, GPT) tant que les noms des modules sont connus.
+    Ce mécanisme permet d'adapter n'importe quelle architecture tant que les noms des modules sont connus.
 \end{frame}
 
-\begin{frame}{Fusion des Poids (Weight Merging)}
+\subsection{Fusion des poids}
+\begin{frame}{Fusion des poids}
     Une fonctionnalité critique pour le déploiement est la méthode \texttt{merge\_weights()}.
     
     \begin{block}{Le Concept}
@@ -362,9 +374,9 @@ def _apply_lora_layers(self, module):
 \end{frame}
 
 % =========================================================================
-% SECTION 4: DEMO & CONCLUSION (3 min)
+% SECTION 4: CONCLUSION
 % =========================================================================
-\section{Démonstration et Conclusion}
+\section{Conclusion}
 
 \begin{frame}{Démonstration}
  TODO
