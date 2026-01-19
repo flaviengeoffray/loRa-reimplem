@@ -1,0 +1,17 @@
+rank: 16
+alpha: 32
+dropout: 0.1
+use_rslora: true
+bias: "none"
+target_modules: ["c_attn"]
+exclude_modules: []
+
+model_name: "distilgpt2"
+learning_rate: 2e-4
+batch_size: 16
+num_epochs: 5
+weight_decay: 0.01
+warmup_steps: 100
+max_length: 128
+output_dir: "outputs/banking77"
+seed: 42
