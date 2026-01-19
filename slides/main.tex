@@ -215,7 +215,7 @@
             \midrule
             \textbf{Rank ($r$)} & \textbf{Complexité du modèle.} Un $r$ faible (ex: 8) suffit souvent pour le NLP. Augmenter $r$ améliore la capacité d'apprentissage mais augmente la VRAM. \\
             \midrule
-            \textbf{Alpha ($\alpha$)} & \textbf{Facteur d'échelle.} Le scale est $\frac{\alpha}{r}$. Il agit comme un \textit{learning rate} pour la branche LoRA. Si on change $r$, on garde $\alpha$ constant pour maintenir une amplitude de gradient stable. \\
+            \textbf{Alpha ($\alpha$)} & \textbf{Facteur d'échelle.} Le scale est $\frac{\alpha}{r}$. C'est la constante par laquelle on multiplie le produit $BA$ pour obtenir le gradient. Elle permet de contrôler l'amplitude des gradients, donc l'importance de la branche LoRA dans l'entraînement. \\
             \bottomrule
         \end{tabular}
     \end{table}
@@ -225,27 +225,54 @@
     \end{alertblock}
 \end{frame}
 
-\subsection{Wrapper sur PyTorch}
-\begin{frame}[fragile]{Wrapper sur PyTorch}
-    Nous ne réécrivons pas le modèle entier. Nous utilisons un wrapper qui remplace les couches ciblées par notre couche LoRA.
+\subsection{Implémentation : La couche LoRALinear}
+\begin{frame}[fragile]{Implémentation : LoRALinear}
+    La couche \texttt{LoRALinear} hérite de \texttt{nn.Linear} et surcharge la méthode \texttt{forward}.
 
-\begin{lstlisting}[language=Python, title={Extrait de LoRAModelWrapper}]
+\begin{lstlisting}[language=Python, title={Cœur de la couche LoRALinear}]
+class LoRALinear(nn.Linear, LoRALayerBase):
+    def __init__(self, in_features, out_features, rank=8, ...):
+        nn.Linear.__init__(self, in_features, out_features, ...)
+        
+        # 1. Gel des poids originaux
+        self.weight.requires_grad = False
+        
+        # 2. Initialisation des matrices A et B
+        self.lora_A = nn.Parameter(torch.zeros(in_features, rank))
+        self.lora_B = nn.Parameter(torch.zeros(rank, out_features))
+        
+        nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
+        nn.init.zeros_(self.lora_B)
+
+    def forward(self, x):
+        # h = W0x + (A*B)x * scaling
+        result = F.linear(x, self.weight, self.bias)
+        result += (self.dropout(x) @ (self.lora_A @ self.lora_B)) * self.scaling
+        return result
+\end{lstlisting}
+\end{frame}
+
+\subsection{Injection : Le LoRAModelWrapper}
+\begin{frame}[fragile]{Wrapper sur PyTorch : Injection récursive}
+    Nous parcourons récursivement le modèle original pour remplacer les couches ciblées par nos versions LoRA.
+
+\begin{lstlisting}[language=Python, title={Logique de remplacement}]
 def _apply_lora_layers(self, module):
     for name, child in module.named_children():
-        # Si le module est une cible (ex: "query", "value")
         if self._target_module_name_check(name):
-            
             if isinstance(child, nn.Linear):
-                # 1. Création de la couche LoRA
-                lora_layer = LoRALinear(..., rank=8)
-                
-                # 2. Copie des poids pré-entraînés (Frozen)
-                lora_layer.weight.data = child.weight.data
-                
-                # 3. Remplacement dans le graphe PyTorch
-                setattr(module, name, lora_layer)
+                # Remplacement par LoRALinear
+                new_layer = LoRALinear(child.in_features, 
+                                       child.out_features, 
+                                       rank=self.rank)
+                # Chargement des poids originaux
+                new_layer._load_pretrained_weights(child.state_dict())
+                setattr(module, name, new_layer)
+        
+        # Recursion pour descendre dans l'architecture
+        if len(list(child.children())) > 0:
+            self._apply_lora_layers(child)
 \end{lstlisting}
-    Ce mécanisme permet d'adapter n'importe quelle architecture tant que les noms des modules sont connus.
 \end{frame}
 
 \subsection{Fusion des poids}
@@ -265,121 +292,81 @@ def _apply_lora_layers(self, module):
 \end{frame}
 
 % SECTION 3: RÉSULTATS & ANALYSE (Placeholders)
-\section{Analyse Exploratoire}
+\section{Analyse exploratoire}
 
-\begin{frame}{Le Dataset : Banking77}
+\begin{frame}{Le dataset : Banking77}
+    \textbf{Source :} PolyAI Banking77 - Dataset de classification d'intentions bancaires.
 
-\textbf{Source :} PolyAI Banking77 - Dataset de classification d'intentions bancaires.
+    \begin{block}{Caractéristiques principales}
+        \begin{itemize}
+            \item \textbf{Nombre d'exemples :} 9 993 requêtes client
+            \item \textbf{Nombre de classes :} 77 intentions distinctes (ex : \textit{card arrival}, \textit{transfer money}, \textit{exchange rate})
+            \item \textbf{Pas de doublons :} Diversité garantie
+            \item \textbf{Tâche :} Classification multi-classe de requêtes en langage naturel
+        \end{itemize}
+    \end{block}
 
-\begin{block}{Caractéristiques principales}
-
-\begin{itemize}
-
-\item \textbf{Nombre d'exemples :} 9,993 requêtes client
-
-\item \textbf{Nombre de classes :} 77 intentions distinctes (ex: \textit{card arrival}, \textit{transfer money}, \textit{exchange rate})
-
-\item \textbf{Pas de doublons :} Diversité garantie
-
-\item \textbf{Tâche :} Classification multi-classe de requêtes en langage naturel
-
-\end{itemize}
-
-\end{block}
-
-\textbf{Motivation :} Banking77 représente un cas réaliste de fine-tuning spécialisé dans le domaine bancaire, avec une dimensionnalité de sortie élevée (77 classes), idéal pour tester l'efficacité de LoRA.
-
+    \textbf{Motivation :} Banking77 représente un cas réaliste de fine-tuning spécialisé dans le domaine bancaire, avec une dimensionnalité de sortie élevée (77 classes), idéal pour tester l'efficacité de LoRA.
 \end{frame}
 
-\begin{frame}{Analyse 1 : Distribution des Classes}
-
-\textbf{Observation :} Les classes sont \textbf{relativement équilibrées} (entre 40 et 180 exemples par classe). Cet équilibre facilite le fine-tuning sans nécessiter de rééchantillonnage agressif.
-
+\begin{frame}{Analyse 1 : Distribution des classes}
+    \textbf{Observation :} Les classes sont \textbf{relativement équilibrées} (entre 40 et 180 exemples par classe). Cet équilibre facilite le fine-tuning sans nécessiter de rééchantillonnage agressif.
 \end{frame}
 
-\begin{frame}{Analyse 2 : Longueur des Requêtes}
+\begin{frame}{Analyse 2 : Longueur des requêtes}
+    \begin{center}
+        \includegraphics[width=0.55\textwidth]{eda_1_length_boxplot.png}
+    \end{center}
 
-\begin{center}
-
-\includegraphics[width=0.55\textwidth]{eda_1_length_boxplot.png}
-
-\end{center}
-
-\textbf{Observation :} 
-
-\begin{itemize}
-
-\item Requêtes très \textbf{courtes}.
-
-\item Petite fenêtre de contexte, réduisant le coût computationnel lors du fine-tuning.
-
-\item La \textbf{discrimination repose donc sur des mots-clés spécifiques}, favorable pour LoRA.
-
-\end{itemize}
-
+    \textbf{Observation :} 
+    \begin{itemize}
+        \item Requêtes très \textbf{courtes}.
+        \item Petite fenêtre de contexte, réduisant le coût computationnel lors du fine-tuning.
+        \item La \textbf{discrimination repose donc sur des mots-clés spécifiques}, favorable pour LoRA.
+    \end{itemize}
 \end{frame}
 
-\begin{frame}{Analyse 3 : Phrases Communes (Bigrams)}
+\begin{frame}{Analyse 3 : Phrases communes (Bigrams)}
+    \begin{center}
+        \includegraphics[width=0.6\textwidth]{eda_2_top_bigrams.png}
+    \end{center}
 
-\begin{center}
-
-\includegraphics[width=0.6\textwidth]{eda_2_top_bigrams.png}
-
-\end{center}
-
-\textbf{Insight :} Les expressions \textit{``exchange rate''}, \textit{``new card''}, \textit{``card payment''} dominent :
-
-\begin{itemize}
-
-\item Le modèle doit apprendre à \textbf{déployer des adaptations précises} pour distinguer.
-
-\item LoRA devrait concentrer les changements sur ces \textbf{régions sémantiques cruciales}.
-
-\end{itemize}
-
+    \textbf{Insight :} Les expressions \textit{``exchange rate''}, \textit{``new card''}, \textit{``card payment''} dominent :
+    \begin{itemize}
+        \item Le modèle doit apprendre à \textbf{déployer des adaptations précises} pour distinguer.
+        \item LoRA devrait concentrer les changements sur ces \textbf{régions sémantiques cruciales}.
+    \end{itemize}
 \end{frame}
 
-\begin{frame}{Analyse 4 : Projection Sémantique (TF-IDF + SVD)}
+\begin{frame}{Analyse 4 : Projection sémantique (TF-IDF + SVD)}
+    \begin{center}
+        \includegraphics[width=0.5\textwidth]{eda_4_semantic_projection.png}
+    \end{center}
 
-\begin{center}
-
-\includegraphics[width=0.5\textwidth]{eda_4_semantic_projection.png}
-
-\end{center}
-
-\textbf{Résultat clé :} Les \textbf{intents se chevauchent} dans l'espace sémantique.
-
-\begin{itemize}
-
-\item \textbf{Implication :} LoRA doit apprendre des frontières de décision subtiles.
-
-\end{itemize}
-
+    \textbf{Résultat clé :} Les \textbf{intents se chevauchent} dans l'espace sémantique.
+    \begin{itemize}
+        \item \textbf{Implication :} LoRA doit apprendre des frontières de décision subtiles.
+    \end{itemize}
 \end{frame}
 
 \begin{frame}{Synthèse EDA}
-
-\begin{block}{Conclusion pour LoRA}
-
-\begin{itemize}
-
-\item Les classes se chevauchent sémantiquement, exigeant une adaptation véritable.
-
-\item \textbf{Avantage LoRA :} Les requêtes brèves et le vocabulaire ciblé permettent à LoRA de concentrer ses \textbf{low-rank updates} sur les régions décisives.
-
-\end{itemize}
-
-\end{block}
-
+    \begin{block}{Conclusion pour LoRA}
+        \begin{itemize}
+            \item Les classes se chevauchent sémantiquement, exigeant une adaptation véritable.
+            \item \textbf{Avantage LoRA :} Les requêtes brèves et le vocabulaire ciblé permettent à LoRA de concentrer ses \textbf{low-rank updates} sur les régions décisives.
+        \end{itemize}
+    \end{block}
 \end{frame}
 
 % =========================================================================
 % SECTION 4: CONCLUSION
 % =========================================================================
-\section{Conclusion}
-
-\begin{frame}{Démonstration}
- TODO
+\section{Démo}
+\begin{frame}
+    \centering
+    \vfill
+    \Huge \textbf{\textcolor{myblue}{DÉMO}}
+    \vfill
 \end{frame}
 
 \begin{frame}{Conclusion}
