@@ -71,7 +71,7 @@
 \end{frame}
 
 % =========================================================================
-% SECTION 1: CONTEXTE & ÉTAT DE L'ART
+% SECTION 1: CONTEXTE & BASELINE (5 min) - Eugenie Beauvillain
 % =========================================================================
 \section{Contexte et Problématique}
 
@@ -124,6 +124,10 @@
     \end{itemize}
 \end{frame}
 
+% =========================================================================
+% SECTION 2: THÉORIE & MATHÉMATIQUES - Arthur Courselle
+% =========================================================================
+
 \begin{frame}{Formulation mathématique}
     \begin{alertblock}{La mise à jour des poids}
         Pour une couche pré-entraînée $W_0 \in \mathbb{R}^{d \times k}$, on modélise le changement de poids $\Delta W$ par le produit de deux matrices de rang $r$ :
@@ -169,7 +173,7 @@
 \end{frame}
 
 % =========================================================================
-% SECTION 2: IMPLÉMENTATION TECHNIQUE
+% SECTION 3: ARCHITECTURE & IMPLÉMENTATION - Lucas Duport
 % =========================================================================
 \section{Implémentation et Architecture}
 
@@ -311,7 +315,10 @@ def apply_lora(model):
     \end{block}
 \end{frame}
 
-% SECTION 3: RÉSULTATS & ANALYSE (Placeholders)
+% =========================================================================
+% SECTION 4: TECHNIQUE & PROTOCOLE - Aurélien Daudin
+% =========================================================================
+
 \section{Cas d'application : Banking77}
 
 \begin{frame}{Le dataset : Banking77}
@@ -378,6 +385,88 @@ def apply_lora(model):
     \end{block}
 \end{frame}
 
+\begin{frame}{Protocole Expérimental}
+    \textbf{Modèle :} DistilGPT-2 (Causal LM).
+    \newline
+    \textbf{Comparaison :}
+    \begin{itemize}
+        \item \textbf{Baseline :} Zéro-shot sans entraînement.
+        \item \textbf{Full Fine-Tuning :} Entraînement de 100\% des paramètres (82M).
+        \item \textbf{LoRA :} Entraînement de 0.36\% des paramètres (rang $r=8$).
+    \end{itemize}
+    \newline
+    \textbf{Métriques :}
+    \begin{itemize}
+        \item Accuracy (Précision).
+        \item Temps d'entraînement.
+        \item Consommation VRAM (Pic mémoire).
+        \item Taille des poids sauvegardés.
+    \end{itemize}
+\end{frame}
+
+% ============================================================================
+% SECTION 5: RÉSULTATS & CONCLUSION - Flavien Geoffray
+% ============================================================================
+
+\section{Résultats}
+
+\begin{frame}{Résultats - DistilGPT-2}
+    \begin{table}
+        \centering
+        \includegraphics[width=0.5\textwidth]{Train_Loss.png}
+
+        \begin{tabular}{l c c c}
+            \toprule
+            \textbf{Méthode} & \textbf{Précision} & \textbf{Temps (s)} & \textbf{Paramètres Entraînables} \\
+            \midrule
+            Baseline & 0.00\% & 0.00 & 0 \\
+            Full Fine-Tuning & \textbf{91.23\%} & 931.70 & 81,912,576 \\
+            LoRA & 88.57\% & 935.68 & \textbf{294,912} \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+\end{frame}
+
+\begin{frame}{Comparaison des Résultats}
+    \centering
+    \includegraphics[width=0.9\textwidth]{train_metrics.png}
+\end{frame}
+
+\begin{frame}{Analyse des Performances}
+    \begin{itemize}
+        \item \textbf{Pourquoi une précision similaire ?}
+        \begin{itemize}
+            \item L'adaptation aux tâches spécifiques réside souvent dans un sous-espace de "rang faible".
+            \item LoRA capture les directions de mise à jour les plus significatives sans modifier la base de connaissances du modèle ($W_0$).
+        \end{itemize}
+        \vspace{0.4cm}
+        \item \textbf{Pourquoi un temps d'entraînement similaire ?}
+        \begin{itemize}
+            \item \textbf{Passage Forward/Backward :} Le modèle doit toujours traiter la matrice de poids originale (gelée) à chaque itération.
+            \item \textbf{Overhead :} L'ajout de la branche parallèle ($A$ et $B$) introduit un léger surcoût de calcul qui compense la réduction du nombre de gradients à stocker.
+        \end{itemize}
+        \vspace{0.4cm}
+        \item \textbf{Synthèse :} Le gain de LoRA n'est pas la vitesse de calcul, mais la \textbf{réduction massive de l'empreinte mémoire (VRAM)} et du stockage des checkpoints.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Consommation Mémoire (VRAM) et Stockage}
+    \begin{columns}
+        \column{0.6\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{memory_usage.png}
+        
+        \column{0.4\textwidth}
+        \begin{block}{Efficacité de Stockage}
+            \begin{itemize}
+                \item \textbf{Full FT :} 312.50 MB
+                \item \textbf{LoRA :} 1.14 MB
+                \item \textbf{Gain :} \textcolor{blue}{\textbf{274x plus léger}}
+            \end{itemize}
+        \end{block}
+    \end{columns}
+\end{frame}
+
 % =========================================================================
 % SECTION 4: CONCLUSION
 % =========================================================================
@@ -390,7 +479,28 @@ def apply_lora(model):
 \end{frame}
 
 \begin{frame}{Conclusion}
-TODO
+    \begin{block}{Bilan}
+        Nous avons réussi à implémenter LoRA "from scratch" et à valider ses promesses :
+        \begin{itemize}
+            \item \textbf{Performance maintenue} (précision similaire).
+            \item \textbf{Stockage révolutionné} (1.14 MB au lieu de 300+ MB).
+            \item \textbf{Flexibilité} : Architecture modulaire compatible avec tout modèle PyTorch.
+        \end{itemize}
+    \end{block}
+
+    \begin{alertblock}{L'importance de LoRA aujourd'hui}
+        LoRA est devenu un standard incontournable pour l'adaptation des LLMs modernes. De nombreux travaux récents visent à optimiser encore ses performances :
+        \begin{itemize}
+            \item \textbf{RSLoRA :} Stabilisation de l'apprentissage grâce à un meilleur scaling.
+            \item \textbf{QLoRA :} Possibilité de fine-tuner des modèles quantizés pour une efficacité maximale.
+        \end{itemize}
+    \end{alertblock}
+    
+    \vspace{0.5cm}
+    \centering
+    \textbf{\Large Merci de votre attention !}
 \end{frame}
+
+
 
 \end{document}
