@@ -66,16 +66,16 @@
 % -------------------------------------------------------------------------
 % SOMMAIRE
 % -------------------------------------------------------------------------
-\begin{frame}{Sommaire}
+\begin{frame}{Plan de la présentation}
     \tableofcontents
 \end{frame}
 
 % =========================================================================
 % SECTION 1: CONTEXTE & ÉTAT DE L'ART
 % =========================================================================
-\section{Contexte et état de l'art}
+\section{Contexte et Problématique}
 
-\subsection{Le fine-tuning}
+\subsection{Les limites du Fine-Tuning traditionnel}
 
 \begin{frame}{Le fine-tuning}
     Le \textbf{Fine-Tuning} est une étape du \textit{Transfer Learning} consistant à adapter un modèle pré-entraîné à une tâche spécifique.
@@ -106,7 +106,7 @@
     \end{itemize}
 \end{frame}
 
-\subsection{Transition vers LoRA}
+\subsection{L'approche Low-Rank Adaptation (LoRA)}
 \begin{frame}{L'approche LoRA (Low-Rank Adaptation)}
     \textbf{Papier de référence :} \textit{LoRA: Low-Rank Adaptation of Large Language Models}, Hu et al. (Microsoft, 2021).
     \vspace{0.3cm}
@@ -171,19 +171,7 @@
 % =========================================================================
 % SECTION 2: IMPLÉMENTATION TECHNIQUE
 % =========================================================================
-\section{Implémentation technique}
-
-\subsection{Dataset : Banking77}
-
-\begin{frame}{Le dataset Banking77}
-    Pour évaluer notre implémentation, nous utilisons le dataset \textbf{Banking77}.
-    \begin{itemize}
-        \item \textbf{Domaine :} Intentions bancaires (customer service).
-        \item \textbf{Complexité :} 13 083 requêtes, \textbf{77 catégories} très fines.
-        \item \textbf{Défi :} Nombreuses classes se chevauchant, nécessitant une compréhension sémantique précise.
-        \item \textbf{Modèle utilisé :} \texttt{distilgpt2} (82M paramètres).
-    \end{itemize}
-\end{frame}
+\section{Implémentation et Architecture}
 
 \begin{frame}{Architecture de la solution}
     \begin{columns}
@@ -204,95 +192,127 @@
 \end{frame}
 
 \begin{frame}{Rôle et utilité des hyperparamètres}
-    L'efficacité de LoRA repose sur le réglage fin de ses paramètres.
-    
-    \begin{table}
-        \centering
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+        % Votre tableau existant réduit
         \small
-        \begin{tabular}{l p{7cm}}
+        \begin{tabular}{l p{3.5cm}}
             \toprule
-            \textbf{Paramètre} & \textbf{Rôle} \\
+            \textbf{Param.} & \textbf{Rôle} \\
             \midrule
-            \textbf{Rank ($r$)} & \textbf{Complexité du modèle.} Un $r$ faible (ex: 8) suffit souvent pour le NLP. Augmenter $r$ améliore la capacité d'apprentissage mais augmente la VRAM. \\
+            $r$ & \textbf{Complexité.} Impacte la largeur des matrices $A$ et $B$. \\
             \midrule
-            \textbf{Alpha ($\alpha$)} & \textbf{Facteur d'échelle.} Le scale est $\frac{\alpha}{r}$. C'est la constante par laquelle on multiplie le produit $BA$ pour obtenir le gradient. Elle permet de contrôler l'amplitude des gradients, donc l'importance de la branche LoRA dans l'entraînement. \\
+            $\alpha$ & \textbf{Échelle.} Ajuste l'influence via $\frac{\alpha}{r}$. \\
             \bottomrule
         \end{tabular}
-    \end{table}
+        
+        \vspace{0.5cm}
+        \begin{alertblock}{Scaling}
+            $\Delta W = \frac{\alpha}{r}(BA)$
+        \end{alertblock}
+    \end{column}
 
-    \begin{alertblock}{Pourquoi scaler par $\frac{\alpha}{r}$ ?}
-        Cela permet de changer la valeur de $r$ lors des expériences sans avoir à réajuster tous les autres hyperparamètres (learning rate, etc.).
-    \end{alertblock}
+    \begin{column}{0.5\textwidth}
+        \centering
+        \begin{tikzpicture}[scale=0.8]
+            % Matrice W (Gelée)
+            \draw[fill=gray!20] (0,0) rectangle (2,2) node[pos=.5] {$W_{gelé}$};
+            \node at (1,-0.3) {\scriptsize $d \times d$};
+            
+            \node at (2.5,1) {$+$};
+            
+            % Matrice B
+            \draw[fill=blue!20] (3,0) rectangle (4,2) node[pos=.5] {\large $B$};
+            \node at (3.5,-0.3) {\scriptsize $d \times r$};
+            
+            \node at (4.5,1) {$\times$};
+            
+            % Matrice A
+            \draw[fill=orange!20] (5,0.5) rectangle (7,1.5) node[pos=.5] {\large $A$};
+            \node at (6,0.2) {\scriptsize $r \times d$};
+            
+            % Annotation du rang r
+            \draw[<->] (3,2.15) -- (4,2.15) node[midway, above] {\small $r$};
+            \draw[<->] (7.15,0.5) -- (7.15,1.5) node[midway, right] {\small $r$};
+            
+            \draw[decorate,decoration={brace,mirror,amplitude=5pt}] (3,-0.8) -- (7,-0.8) node[midway,below=6pt] {\small Mise à jour $\Delta W$ (Trainable)};
+        \end{tikzpicture}
+    \end{column}
+\end{columns}
 \end{frame}
 
-\subsection{Implémentation : La couche LoRALinear}
-\begin{frame}[fragile]{Implémentation : LoRALinear}
-    La couche \texttt{LoRALinear} hérite de \texttt{nn.Linear} et surcharge la méthode \texttt{forward}.
-
-\begin{lstlisting}[language=Python, title={Cœur de la couche LoRALinear}]
-class LoRALinear(nn.Linear, LoRALayerBase):
-    def __init__(self, in_features, out_features, rank=8, ...):
-        nn.Linear.__init__(self, in_features, out_features, ...)
+\subsection{Conception du Wrapper PyTorch}
+\begin{frame}[fragile]{L'implémentation}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{1. La Couche LoRA}
+        \vspace{0.2cm}
         
-        # 1. Gel des poids originaux
+        Définition de la nouvelle couche qui gère les matrices de rang $r$.
+        \begin{lstlisting}[language=Python, basicstyle=\ttfamily\tiny]
+class LoRALinear(nn.Linear):
+    def __init__(self, ...):
+        # Freeze des poids originaux
         self.weight.requires_grad = False
-        
-        # 2. Initialisation des matrices A et B
-        self.lora_A = nn.Parameter(torch.zeros(in_features, rank))
-        self.lora_B = nn.Parameter(torch.zeros(rank, out_features))
-        
-        nn.init.kaiming_uniform_(self.lora_A, a=math.sqrt(5))
-        nn.init.zeros_(self.lora_B)
+        self.scale = self.alpha / self.r
+        # Init A (Gaussian) et B (Zeros)
+        self.lora_A = nn.Parameter(...)
+        self.lora_B = nn.Parameter(...)
 
     def forward(self, x):
-        # h = W0x + (A*B)x * scaling
-        result = F.linear(x, self.weight, self.bias)
-        result += (self.dropout(x) @ (self.lora_A @ self.lora_B)) * self.scaling
-        return result
-\end{lstlisting}
+        # W0x + (BA)x
+        res = super().forward(x)
+        lora = self.lora_B @ self.lora_A @ x
+        return res + self.scale * lora
+        \end{lstlisting}
+
+        \column{0.5\textwidth}
+        \textbf{2. L'Injection}
+        \vspace{0.2cm}
+
+        Remplacement récursif des modules ciblés dans le modèle.
+        \begin{lstlisting}[language=Python, basicstyle=\ttfamily\tiny]
+def apply_lora(model):
+    for name, child in model.named_children():
+        if target_name in name:
+            # Création couche LoRA
+            new = LoRALinear(child.in_features, ...)
+            
+            # Copie des poids gelés
+            new.weight = child.weight
+            
+            # Remplacement in-place
+            setattr(model, name, new)
+            
+        # Récursion
+        apply_lora(child)
+        \end{lstlisting}
+    \end{columns}
 \end{frame}
 
-\subsection{Injection : Le LoRAModelWrapper}
-\begin{frame}[fragile]{Wrapper sur PyTorch : Injection récursive}
-    Nous parcourons récursivement le modèle original pour remplacer les couches ciblées par nos versions LoRA.
-
-\begin{lstlisting}[language=Python, title={Logique de remplacement}]
-def _apply_lora_layers(self, module):
-    for name, child in module.named_children():
-        if self._target_module_name_check(name):
-            if isinstance(child, nn.Linear):
-                # Remplacement par LoRALinear
-                new_layer = LoRALinear(child.in_features, 
-                                       child.out_features, 
-                                       rank=self.rank)
-                # Chargement des poids originaux
-                new_layer._load_pretrained_weights(child.state_dict())
-                setattr(module, name, new_layer)
-        
-        # Recursion pour descendre dans l'architecture
-        if len(list(child.children())) > 0:
-            self._apply_lora_layers(child)
-\end{lstlisting}
-\end{frame}
-
-\subsection{Fusion des poids}
-\begin{frame}{Fusion des poids}
-    Une fonctionnalité critique pour le déploiement est la méthode \texttt{merge\_weights()}.
+\subsection{Flexibilité et Déploiement}
+\begin{frame}{Stratégies de déploiement}
+    LoRA offre une grande flexibilité pour la mise en production.
     
-    \begin{block}{Le Concept}
-        Au lieu de garder deux branches lors de l'inférence (ce qui ralentirait le calcul), on fusionne mathématiquement les matrices :
-        $$ W_{final} = W_{base} + (B \times A) \cdot \frac{\alpha}{r} $$
+    \begin{block}{Option 1 : Fusion des poids}
+        On intègre définitivement les matrices : $W_{final} = W_{base} + (B \times A) \cdot \frac{\alpha}{r}$.
+        \begin{itemize}
+            \item \textbf{Avantage :} Latence zero, architecture identique au modèle original.
+            \item \textbf{Usage :} Idéal pour un service dédié à une tâche unique et fixe.
+        \end{itemize}
     \end{block}
 
-    \textbf{Conséquences :}
-    \begin{itemize}
-        \item \textbf{Latence Zéro :} Le modèle déployé a exactement la même architecture et la même vitesse que le modèle original.
-        \item \textbf{Portabilité :} On peut sauvegarder le modèle fusionné comme un modèle standard HuggingFace.
-    \end{itemize}
+    \begin{block}{Option 2 : Adaptateurs interchangeables}
+        On garde le modèle de base gelé en RAM et on charge uniquement les petits fichiers de poids LoRA ($\sim 1-10$ Mo) à la volée.
+        \begin{itemize}
+            \item \textbf{Efficacité GPU :} Un seul modèle de base en mémoire peut servir 100 tâches différentes.
+            \item \textbf{Multi-Experts :} Possibilité de jongler entre des "experts" spécialisés sans redémarrer le service.
+        \end{itemize}
+    \end{block}
 \end{frame}
 
 % SECTION 3: RÉSULTATS & ANALYSE (Placeholders)
-\section{Analyse exploratoire}
+\section{Cas d'application : Banking77}
 
 \begin{frame}{Le dataset : Banking77}
     \textbf{Source :} PolyAI Banking77 - Dataset de classification d'intentions bancaires.
@@ -361,7 +381,7 @@ def _apply_lora_layers(self, module):
 % =========================================================================
 % SECTION 4: CONCLUSION
 % =========================================================================
-\section{Démo}
+\section{Démonstration et Conclusion}
 \begin{frame}
     \centering
     \vfill
