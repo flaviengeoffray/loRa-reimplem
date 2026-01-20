@@ -442,11 +442,11 @@ def apply_lora(model):
         \vspace{0.4cm}
         \item \textbf{Pourquoi un temps d'entraînement similaire ?}
         \begin{itemize}
-            \item \textbf{Passage Forward/Backward :} Le modèle doit toujours traiter la matrice de poids originale (gelée) à chaque itération.
-            \item \textbf{Overhead :} L'ajout de la branche parallèle ($A$ et $B$) introduit un léger surcoût de calcul qui compense la réduction du nombre de gradients à stocker.
+            \item \textbf{Batch size constant :} Le temps est similaire car le surcoût des opérations matricielles supplémentaires ($+BAx$) compense le gain de la backpropagation sur les petits modèles.
+            \item \textbf{Le facteur d'échelle :} Le gain de 25\% du papier s'applique aux modèles massifs (GPT-3 175B) où éviter le calcul de gradient sur des milliards de poids est décisif.
         \end{itemize}
         \vspace{0.4cm}
-        \item \textbf{Synthèse :} Le gain de LoRA n'est pas la vitesse de calcul, mais la \textbf{réduction massive de l'empreinte mémoire (VRAM)} et du stockage des checkpoints.
+        \item \textbf{Synthèse :} Le véritable gain de vitesse de LoRA réside dans la \textbf{réduction massive de l'empreinte mémoire (VRAM)} et le stockage des checkpoints.
     \end{itemize}
 \end{frame}
 
