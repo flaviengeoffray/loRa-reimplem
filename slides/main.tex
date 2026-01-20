@@ -13,8 +13,6 @@
 \usepackage[T1]{fontenc}
 \usepackage[french]{babel}
 \usepackage{booktabs}
-\usepackage{svg}
-\usepackage{adjustbox}
 \usepackage{tikz}
 \usetikzlibrary{positioning, shapes.geometric, arrows.meta}
 \usepackage{listings}
@@ -45,14 +43,15 @@
     showstringspaces=false,
     showtabs=false,                  
     tabsize=2,
-    language=Python
+    language=Python,
+    literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ç}{{\c{c}}}1 {œ}{{\oe}}1 {ù}{{\`u}}1 {É}{{\'E}}1 {È}{{\`E}}1 {À}{{\`A}}1 {Ç}{{\c{C}}}1 {Œ}{{\OE}}1 {û}{{\^u}}1 {ê}{{\^e}}1 {î}{{\^i}}1 {ô}{{\^o}}1
 }
 
 % Informations de la présentation
-\title[Implémentation de LoRA]{Low-Rank Adaptation (LoRA) \\ pour les LLMs}
-\subtitle{Deep Neural Network}
-\author[EPITA]{ Flavien Geoffray - Lucas Duport - Aurélien Daudin - Eugénie Beauvillain - Arthur Courselle}
-\institute[]{SCIA 2026}
+\title[Implémentation de LoRA]{Low-rank adaptation (LoRA) \\ pour les LLMs}
+\subtitle{Deep neural network}
+\author[SCIA 2026]{Arthur Courselle - Aurélien Daudin - Eugénie Beauvillain - Flavien Geoffray - Lucas Duport}
+\institute[EPITA]{SCIA 2026}
 \date{\today}
 
 \begin{document}
@@ -67,7 +66,7 @@
 % -------------------------------------------------------------------------
 % SOMMAIRE
 % -------------------------------------------------------------------------
-\begin{frame}{Sommaire}
+\begin{frame}{Plan de la présentation}
     \tableofcontents
 \end{frame}
 
@@ -76,12 +75,9 @@
 % =========================================================================
 \section{Contexte et Problématique}
 
-\begin{frame}
-    \centering
-    \LARGE \textbf{Contexte et Problématique} \\
-\end{frame}
+\subsection{Les limites du Fine-Tuning traditionnel}
 
-\begin{frame}{Le Fine-Tuning}
+\begin{frame}{Le fine-tuning}
     Le \textbf{Fine-Tuning} est une étape du \textit{Transfer Learning} consistant à adapter un modèle pré-entraîné à une tâche spécifique.
 
     \begin{itemize}
@@ -95,49 +91,92 @@
     \end{block}
 \end{frame}
 
-
-\begin{frame}{Les limites du Fine-Tuning}
-    \textbf{Problématique :}
+% SLIDE 4 : Correspond à ta critique "Rouleau compresseur" + Adapters/Prefix
+\begin{frame}{Les limites du fine-tuning}
     \begin{itemize}
-        \item \textbf{Coût matériel :} Les modèles (LLaMA, GPT) ont des milliards de paramètres $\rightarrow$ VRAM saturée en \textit{Full Fine-Tuning}.
-        \item \textbf{Stockage massif :} Nécessité de sauvegarder une copie complète du modèle (plusieurs Go) pour chaque tâche spécifique.
-        \item \textbf{Inflexibilité en production :} 
+        \item \textbf{Coût matériel :} Stockage des états de l'optimiseur pour chaque poids -> VRAM saturée.
+        \item \textbf{Stockage :} Nécessité de sauvegarder une copie complète du modèle pour chaque tâche spécifique.
+        \item \textbf{ Déploiement :} 1 nouvelle copie du modèle par client.
             \begin{itemize}
-                \item \textbf{Switching :} Changer de tâche nécessite de recharger l'intégralité du modèle en mémoire, créant une latence importante.
-                \item \textbf{Multi-expert :} Difficile de servir plusieurs tâches simultanément sur un même GPU car chaque "expert" requiert sa propre instance du modèle.
+                \item Changer de tâche nécessite de recharger l'intégralité du modèle en mémoire, créant une latence importante.
+                \item Difficile de servir plusieurs tâches simultanément sur un même GPU car chaque "expert" requiert sa propre instance du modèle.
             \end{itemize}
-        \item \textbf{Oubli Catastrophique :} Risque de dégradation des capacités généralistes du modèle initial au profit de la tâche cible.
     \end{itemize}
+
+    \vspace{0.3cm}
+    
+    \begin{columns}
+        \column{0.48\textwidth}
+        \begin{alertblock}{Adapter Layers}
+            Ajout de couches dans le modèle.
+            \begin{itemize}
+                \item[$\rightarrow$] \textbf{Problème :} Augmente la latence d'inférence (bloquant temps réel).
+            \end{itemize}
+        \end{alertblock}
+        
+        \column{0.48\textwidth}
+        \begin{alertblock}{Prefix Tuning}
+            Optimisation des tokens d'entrée.
+            \begin{itemize}
+                \item[$\rightarrow$] \textbf{Problème :} Réduit la fenêtre de contexte et instable.
+            \end{itemize}
+        \end{alertblock}
+    \end{columns}
 \end{frame}
 
-\begin{frame}{L'Approche LoRA (Low-Rank Adaptation)}
-    \textbf{Papier de référence :} \textit{LoRA: Low-Rank Adaptation of Large Language Models}, Hu et al. (Microsoft, 2021).
-    \vspace{0.3cm}
+\subsection{Transition vers LoRA}
+\begin{frame}{L'approche LoRA (Low-Rank Adaptation)}
+    \begin{columns}
+        % COLONNE GAUCHE : Théorie (Dimension intrinsèque)
+        \column{0.5\textwidth}
+            \textbf{Le Concept : Dimension Intrinsèque Faible}
+            \begin{itemize}
+                \item Les modèles sont surparametrés, ils ont une énorme redondance.
+                \item Pour apprendre une tâche précise, on n'a pas besoin de modifier toute l'intelligence du modèle.
+                \item Il existe une forte corrélation entre les paramètres.
+                
+            \end{itemize}
 
-    \textbf{Hypothèse clé :}
-    \begin{itemize}
-        \item Les changements de poids lors de l'adaptation ont une \textit{dimension intrinsèque faible}.
-    \end{itemize}
-    \begin{block}{Définition}
-        Un système a une dimension intrinsèque faible si ses variations peuvent être décrites par un petit nombre de variables, malgré un grand nombre de paramètres apparents.
-    \end{block}
-    \begin{itemize}
-        \item On n'a pas besoin de modifier la matrice $W$ entière, mais juste une approximation de rang $r$.
-        \item Cette approche permet de réduire drastiquement le nombre de paramètres entraînables (souvent par un facteur 10 000).
-    \end{itemize}
+            \vspace{0.3cm}
+            \textbf{La Solution LoRA :}
+            \begin{itemize}
+                \item On ne touche pas au modèle figé $W$.
+                \item On apprend ces quelques "curseurs" via les petites matrices $A$ et $B$.
+            \end{itemize}
+
+        % COLONNE DROITE : Schéma TikZ (Boîte Bleue / Orange)
+        \column{0.5\textwidth}
+            \begin{tikzpicture}[node distance=0.1cm]
+                % Boîte Bleue (Frozen)
+                \node (input) [xshift=-0.6cm] {\small Input $x$};
+                \node (frozen) [draw, rectangle, fill=blue!20, minimum width=2.0cm, minimum height=1.5cm, above=0.3cm of input, align=center] {\textbf{Modèle Figé} \\ \small $W \in \mathbb{R}^{d \times k}$};
+                
+                % Boîtes Oranges (Trainable A & B)
+                \node (loraA) [draw, rectangle, fill=orange!40, minimum width=0.5cm, minimum height=0.4cm, right=0.5cm of input, yshift=0.4cm, xshift=0.3cm] {\tiny $A$ ($r \times k$)};
+                \node (loraB) [draw, rectangle, fill=orange!40, minimum width=0.8cm, minimum height=1.2cm, above=0.1cm of loraA] {\tiny $B$ ($d \times r$)};
+                
+                % Output
+                \node (output) [above=0.3cm of frozen] {\small Output $h$};
+                
+                % Flèches
+                \draw[->] (input) -- (frozen);
+                \draw[->] (frozen) -- (output);
+                
+                % Bypass LoRA
+                \draw[->] (input) -| (loraA);
+                \draw[->] (loraA) -- (loraB);
+                \draw[->] (loraB) |- ($(output) + (0.5, -0.2)$);
+                
+                \node [right=0.1cm of loraB, font=\tiny, text=orange!90!black] {Trainable};
+            \end{tikzpicture}
+    \end{columns}
 \end{frame}
 
 % =========================================================================
 % SECTION 2: THÉORIE & MATHÉMATIQUES - Arthur Courselle
 % =========================================================================
-\section{Théorie et Mathématiques}
 
-\begin{frame}
-    \centering
-    \LARGE \textbf{Théorie et Mathématiques} \\
-\end{frame}
-
-\begin{frame}{Formulation Mathématique}
+\begin{frame}{Formulation mathématique}
     \begin{alertblock}{La mise à jour des poids}
         Pour une couche pré-entraînée $W_0 \in \mathbb{R}^{d \times k}$, on modélise le changement de poids $\Delta W$ par le produit de deux matrices de rang $r$ :
         $$ W = W_0 + \Delta W = W_0 + B A $$
@@ -151,7 +190,7 @@
     \end{itemize}
 \end{frame}
 
-\begin{frame}{Schéma de fonctionnement de LoRA}
+\begin{frame}{LoRA en un schéma}
     \begin{columns}
         \column{0.5\textwidth}
         \begin{center}
@@ -168,14 +207,14 @@
     \end{columns}
 \end{frame}
 
-\begin{frame}{Notre Projet : Objectifs et Démarche}
+\begin{frame}{Notre projet : objectifs et démarche}
     L'objectif de ce projet est de mettre en pratique la théorie de LoRA à travers une implémentation concrète et une étude comparative.
 
     \begin{block}{Ce que nous avons réalisé}
         \begin{itemize}
             \item \textbf{Développement :} Création d'une couche \texttt{LoRALinear} modulaire en PyTorch pour l'injecter dans des modèles existants.
-            \item \textbf{Intégration :} Application de la méthode sur un modèle de langage (type GPT-2) pour observer l'adaptation des poids.
-            \item \textbf{Expérimentation :} Fine-tuning sur une tâche spécifique (ex: classification de texte) en ne mettant à jour qu'une fraction infime des paramètres.
+            \item \textbf{Intégration :} Application de la méthode sur un modèle de langage pour observer l'adaptation des poids.
+            \item \textbf{Expérimentation :} Fine-tuning sur une tâche spécifique en ne mettant à jour qu'une fraction infime des paramètres.
             \item \textbf{Analyse :} Comparaison des performances, de l'usage de la VRAM et du temps d'entraînement par rapport à un fine-tuning complet.
         \end{itemize}
     \end{block}
@@ -184,14 +223,9 @@
 % =========================================================================
 % SECTION 3: ARCHITECTURE & IMPLÉMENTATION - Lucas Duport
 % =========================================================================
-\section{Architecture et Implémentation}
+\section{Implémentation et Architecture}
 
-\begin{frame}
-    \centering
-    \LARGE \textbf{Architecture et Implémentation} \\
-\end{frame}
-
-\begin{frame}{Architecture Globale de la Solution}
+\begin{frame}{Architecture de la solution}
     \begin{columns}
         \column{0.5\textwidth}
         \centering
@@ -209,93 +243,194 @@
     \end{columns}
 \end{frame}
 
-\begin{frame}{Rôle et Utilité des Hyperparamètres}
-    L'efficacité de LoRA repose sur le réglage fin de ses paramètres.
-    
-    \begin{table}
-        \centering
+\begin{frame}{Rôle et utilité des hyperparamètres}
+\begin{columns}
+    \begin{column}{0.5\textwidth}
+        % Votre tableau existant réduit
         \small
-        \begin{tabular}{l p{7cm}}
+        \begin{tabular}{l p{3.5cm}}
             \toprule
-            \textbf{Paramètre} & \textbf{Rôle et Impact} \\
+            \textbf{Param.} & \textbf{Rôle} \\
             \midrule
-            \textbf{Rank ($r$)} & \textbf{Complexité du modèle.} Un $r$ faible (ex: 8) suffit souvent pour le NLP. Augmenter $r$ améliore la capacité d'apprentissage mais augmente la VRAM. \\
+            $r$ & \textbf{Complexité.} Impacte la largeur des matrices $A$ et $B$. \\
             \midrule
-            \textbf{Alpha ($\alpha$)} & \textbf{Facteur d'échelle.} Le scale est $\frac{\alpha}{r}$. Il agit comme un \textit{learning rate} pour la branche LoRA. Si on change $r$, on garde $\alpha$ constant pour maintenir une amplitude de gradient stable. \\
-            \midrule
-            \textbf{Dropout} & \textbf{Régularisation.} Appliqué à l'entrée de la branche LoRA (typiquement 0.1) pour éviter l'overfitting sur les petites tâches. \\
+            $\alpha$ & \textbf{Échelle.} Ajuste l'influence via $\frac{\alpha}{r}$. \\
             \bottomrule
         \end{tabular}
-    \end{table}
+        
+        \vspace{0.5cm}
+        \begin{alertblock}{Scaling}
+            $\Delta W = \frac{\alpha}{r}(BA)$
+        \end{alertblock}
+    \end{column}
 
-    \begin{alertblock}{Pourquoi scaler par $\frac{\alpha}{r}$ ?}
-        Cela permet de changer la valeur de $r$ lors des expériences sans avoir à réajuster tous les autres hyperparamètres (learning rate, etc.).
-    \end{alertblock}
-\end{frame}
-
-\begin{frame}[fragile]{Mécanisme d'Injection Dynamique}
-    Nous ne réécrivons pas le modèle entier. Nous utilisons un "Wrapper" qui remplace les couches à la volée.
-
-\begin{lstlisting}[language=Python, title={Extrait de LoRAModelWrapper.\_apply\_lora\_layers}]
-def _apply_lora_layers(self, module):
-    for name, child in module.named_children():
-        # Si le module est une cible (ex: "query", "value")
-        if self._target_module_name_check(name):
+    \begin{column}{0.5\textwidth}
+        \centering
+        \begin{tikzpicture}[scale=0.8]
+            % Matrice W (Gelée)
+            \draw[fill=gray!20] (0,0) rectangle (2,2) node[pos=.5] {$W_{gelé}$};
+            \node at (1,-0.3) {\scriptsize $d \times d$};
             
-            if isinstance(child, nn.Linear):
-                # 1. Création de la couche LoRA
-                lora_layer = LoRALinear(..., rank=8)
-                
-                # 2. Copie des poids pré-entraînés (Frozen)
-                lora_layer.weight.data = child.weight.data
-                
-                # 3. Remplacement dans le graphe PyTorch
-                setattr(module, name, lora_layer)
-\end{lstlisting}
-    Ce mécanisme permet d'adapter n'importe quelle architecture (BERT, RoBERTa, GPT) tant que les noms des modules sont connus.
+            \node at (2.5,1) {$+$};
+            
+            % Matrice B
+            \draw[fill=blue!20] (3,0) rectangle (4,2) node[pos=.5] {\large $B$};
+            \node at (3.5,-0.3) {\scriptsize $d \times r$};
+            
+            \node at (4.5,1) {$\times$};
+            
+            % Matrice A
+            \draw[fill=orange!20] (5,0.5) rectangle (7,1.5) node[pos=.5] {\large $A$};
+            \node at (6,0.2) {\scriptsize $r \times d$};
+            
+            % Annotation du rang r
+            \draw[<->] (3,2.15) -- (4,2.15) node[midway, above] {\small $r$};
+            \draw[<->] (7.15,0.5) -- (7.15,1.5) node[midway, right] {\small $r$};
+            
+            \draw[decorate,decoration={brace,mirror,amplitude=5pt}] (3,-0.8) -- (7,-0.8) node[midway,below=6pt] {\small Mise à jour $\Delta W$ (Trainable)};
+        \end{tikzpicture}
+    \end{column}
+\end{columns}
 \end{frame}
 
-\begin{frame}{Fusion des Poids (Weight Merging)}
-    Une fonctionnalité critique pour le déploiement est la méthode \texttt{merge\_weights()}.
+\subsection{Conception du Wrapper PyTorch}
+\begin{frame}[fragile]{L'implémentation}
+    \begin{columns}
+        \column{0.5\textwidth}
+        \textbf{1. La Couche LoRA}
+        \vspace{0.2cm}
+        
+        Définition de la nouvelle couche qui gère les matrices de rang $r$.
+        \begin{lstlisting}[language=Python, basicstyle=\ttfamily\tiny]
+class LoRALinear(nn.Linear):
+    def __init__(self, ...):
+        # Freeze des poids originaux
+        self.weight.requires_grad = False
+        self.scale = self.alpha / self.r
+        # Init A (Gaussian) et B (Zeros)
+        self.lora_A = nn.Parameter(...)
+        self.lora_B = nn.Parameter(...)
+
+    def forward(self, x):
+        # W0x + (BA)x
+        res = super().forward(x)
+        lora = self.lora_B @ self.lora_A @ x
+        return res + self.scale * lora
+        \end{lstlisting}
+
+        \column{0.5\textwidth}
+        \textbf{2. L'Injection}
+        \vspace{0.2cm}
+
+        Remplacement récursif des modules ciblés dans le modèle.
+        \begin{lstlisting}[language=Python, basicstyle=\ttfamily\tiny]
+def apply_lora(model):
+    for name, child in model.named_children():
+        if target_name in name:
+            # Création couche LoRA
+            new = LoRALinear(child.in_features, ...)
+            
+            # Copie des poids gelés
+            new.weight = child.weight
+            
+            # Remplacement in-place
+            setattr(model, name, new)
+            
+        # Récursion
+        apply_lora(child)
+        \end{lstlisting}
+    \end{columns}
+\end{frame}
+
+\subsection{Flexibilité et Déploiement}
+\begin{frame}{Stratégies de déploiement}
+    LoRA offre une grande flexibilité pour la mise en production.
     
-    \begin{block}{Le Concept}
-        Au lieu de garder deux branches lors de l'inférence (ce qui ralentirait le calcul), on fusionne mathématiquement les matrices :
-        $$ W_{final} = W_{base} + (B \times A) \cdot \frac{\alpha}{r} $$
+    \begin{block}{Option 1 : Fusion des poids}
+        On intègre définitivement les matrices : $W_{final} = W_{base} + (B \times A) \cdot \frac{\alpha}{r}$.
+        \begin{itemize}
+            \item \textbf{Avantage :} Latence zero, architecture identique au modèle original.
+            \item \textbf{Usage :} Idéal pour un service dédié à une tâche unique et fixe.
+        \end{itemize}
     \end{block}
 
-    \textbf{Conséquences :}
-    \begin{itemize}
-        \item \textbf{Latence Zéro :} Le modèle déployé a exactement la même architecture et la même vitesse que le modèle original.
-        \item \textbf{Portabilité :} On peut sauvegarder le modèle fusionné comme le modèle original.
-    \end{itemize}
+    \begin{block}{Option 2 : Adaptateurs interchangeables}
+        On garde le modèle de base gelé en RAM et on charge uniquement les petits fichiers de poids LoRA ($\sim 1-10$ Mo) à la volée.
+        \begin{itemize}
+            \item \textbf{Efficacité GPU :} Un seul modèle de base en mémoire peut servir 100 tâches différentes.
+            \item \textbf{Multi-Experts :} Possibilité de jongler entre des "experts" spécialisés sans redémarrer le service.
+        \end{itemize}
+    \end{block}
 \end{frame}
 
 % =========================================================================
 % SECTION 4: TECHNIQUE & PROTOCOLE - Aurélien Daudin
 % =========================================================================
-\section{Technique et Protocole}
 
-\begin{frame}
-    \centering
-    \LARGE \textbf{Technique et Protocole} \\
+\section{Cas d'application : Banking77}
+
+\begin{frame}{Le dataset : Banking77}
+    \textbf{Source :} PolyAI Banking77 - Dataset de classification d'intentions bancaires.
+
+    \begin{block}{Caractéristiques principales}
+        \begin{itemize}
+            \item \textbf{Nombre d'exemples :} 9 993 requêtes client
+            \item \textbf{Nombre de classes :} 77 intentions distinctes (ex : \textit{card arrival}, \textit{transfer money}, \textit{exchange rate})
+            \item \textbf{Pas de doublons :} Diversité garantie
+            \item \textbf{Tâche :} Classification multi-classe de requêtes en langage naturel
+        \end{itemize}
+    \end{block}
+
+    \textbf{Motivation :} Banking77 représente un cas réaliste de fine-tuning spécialisé dans le domaine bancaire, avec une dimensionnalité de sortie élevée (77 classes), idéal pour tester l'efficacité de LoRA.
 \end{frame}
 
-\begin{frame}{Dataset \& EDA}
-    \textbf{Dataset :} Banking77
+\begin{frame}{Analyse 1 : Distribution des classes}
+    \textbf{Observation :} Les classes sont \textbf{relativement équilibrées} (entre 40 et 180 exemples par classe). Cet équilibre facilite le fine-tuning sans nécessiter de rééchantillonnage agressif.
+\end{frame}
+
+\begin{frame}{Analyse 2 : Longueur des requêtes}
+    \begin{center}
+        \includegraphics[width=0.55\textwidth]{eda_1_length_boxplot.png}
+    \end{center}
+
+    \textbf{Observation :} 
     \begin{itemize}
-        \item Dataset de classification d'intentions bancaires.
-        \item \textbf{77 classes} (ex: \texttt{lost\_card}, \texttt{change\_pin}, \texttt{transfer\_money}).
-        \item Exemples de phrases : "I lost my card", "How do I change my pin?", "Can I transfer money?".
-        \item \textbf{Taille :} Dataset modéré (~13k exemples), idéal pour tester l'efficacité du Fine-Tuning avec peu de données.
+        \item Requêtes très \textbf{courtes}.
+        \item Petite fenêtre de contexte, réduisant le coût computationnel lors du fine-tuning.
+        \item La \textbf{discrimination repose donc sur des mots-clés spécifiques}, favorable pour LoRA.
     \end{itemize}
-    
-    \vspace{0.3cm}
-    
-    \textbf{Analyse Exploratoire :}
+\end{frame}
+
+\begin{frame}{Analyse 3 : Phrases communes (Bigrams)}
+    \begin{center}
+        \includegraphics[width=0.6\textwidth]{eda_2_top_bigrams.png}
+    \end{center}
+
+    \textbf{Insight :} Les expressions \textit{``exchange rate''}, \textit{``new card''}, \textit{``card payment''} dominent :
     \begin{itemize}
-        \item Classes équilibrées ? (À vérifier/illustrer si possible).
-        \item Longueur moyenne des séquences.
+        \item Le modèle doit apprendre à \textbf{déployer des adaptations précises} pour distinguer.
+        \item LoRA devrait concentrer les changements sur ces \textbf{régions sémantiques cruciales}.
     \end{itemize}
+\end{frame}
+
+\begin{frame}{Analyse 4 : Projection sémantique (TF-IDF + SVD)}
+    \begin{center}
+        \includegraphics[width=0.5\textwidth]{eda_4_semantic_projection.png}
+    \end{center}
+
+    \textbf{Résultat clé :} Les \textbf{intents se chevauchent} dans l'espace sémantique.
+    \begin{itemize}
+        \item \textbf{Implication :} LoRA doit apprendre des frontières de décision subtiles.
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Synthèse EDA}
+    \begin{block}{Conclusion pour LoRA}
+        \begin{itemize}
+            \item Les classes se chevauchent sémantiquement, exigeant une adaptation véritable.
+            \item \textbf{Avantage LoRA :} Les requêtes brèves et le vocabulaire ciblé permettent à LoRA de concentrer ses \textbf{low-rank updates} sur les régions décisives.
+        \end{itemize}
+    \end{block}
 \end{frame}
 
 \begin{frame}{Protocole Expérimental}
@@ -305,7 +440,7 @@ def _apply_lora_layers(self, module):
     \begin{itemize}
         \item \textbf{Baseline :} Zéro-shot sans entraînement.
         \item \textbf{Full Fine-Tuning :} Entraînement de 100\% des paramètres (82M).
-        \item \textbf{LoRA :} Entraînement de 0.36\% des paramètres (rang $r=8$).
+        \item \textbf{LoRA :} Entraînement de 0.36\% des paramètres (rang $r=4$).
     \end{itemize}
     \newline
     \textbf{Métriques :}
@@ -320,12 +455,8 @@ def _apply_lora_layers(self, module):
 % ============================================================================
 % SECTION 5: RÉSULTATS & CONCLUSION - Flavien Geoffray
 % ============================================================================
-\section{Résultats et Conclusion}
 
-\begin{frame}
-    \centering
-    \LARGE \textbf{Résultats et Conclusion} \\
-\end{frame}
+\section{Résultats}
 
 \begin{frame}{Résultats - DistilGPT-2}
     \begin{table}
@@ -346,7 +477,7 @@ def _apply_lora_layers(self, module):
 
 \begin{frame}{Comparaison des Résultats}
     \centering
-    \includegraphics[width=0.9\textwidth]{output.png}
+    \includegraphics[width=0.9\textwidth]{train_metrics.png}
 \end{frame}
 
 \begin{frame}{Analyse des Performances}
@@ -385,13 +516,15 @@ def _apply_lora_layers(self, module):
 \end{frame}
 
 % =========================================================================
-% SECTION 6: DÉMONSTRATION & CONCLUSION
+% SECTION 4: CONCLUSION
 % =========================================================================
-%\section{Démonstration et Conclusion}
-
-\begin{frame}{Démonstration}
-    TODO
-\end{frame} 
+\section{Démonstration et Conclusion}
+\begin{frame}
+    \centering
+    \vfill
+    \Huge \textbf{\textcolor{myblue}{DÉMO}}
+    \vfill
+\end{frame}
 
 \begin{frame}{Conclusion}
     \begin{block}{Bilan}
@@ -403,17 +536,19 @@ def _apply_lora_layers(self, module):
         \end{itemize}
     \end{block}
 
-    \begin{itemize}
-        \item \textbf{Ouvertures :}
+    \begin{alertblock}{L'importance de LoRA aujourd'hui}
+        LoRA est devenu un standard incontournable pour l'adaptation des LLMs modernes. De nombreux travaux récents visent à optimiser encore ses performances :
         \begin{itemize}
-            \item \textbf{QLoRA :} Combinaison avec la quantification (4-bit) pour réduire encore plus l'empreinte mémoire.
-            \item \textbf{RSLoRA :} Rank-Stabilized LoRA, qui optimise le facteur de scaling alpha pour garantir une meilleure stabilité et de meilleures performances lorsque l'on augmente le rang.
+            \item \textbf{RSLoRA :} Stabilisation de l'apprentissage grâce à un meilleur scaling.
+            \item \textbf{QLoRA :} Possibilité de fine-tuner des modèles quantizés pour une efficacité maximale.
         \end{itemize}
-    \end{itemize}
+    \end{alertblock}
     
     \vspace{0.5cm}
     \centering
     \textbf{\Large Merci de votre attention !}
 \end{frame}
+
+
 
 \end{document}
