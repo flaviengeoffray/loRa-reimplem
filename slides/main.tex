@@ -330,6 +330,8 @@ def _apply_lora_layers(self, module):
 \begin{frame}{Résultats - DistilGPT-2}
     \begin{table}
         \centering
+        \includegraphics[width=0.5\textwidth]{Train_Loss.png}
+
         \begin{tabular}{l c c c}
             \toprule
             \textbf{Méthode} & \textbf{Précision} & \textbf{Temps (s)} & \textbf{Paramètres Entraînables} \\
@@ -340,7 +342,6 @@ def _apply_lora_layers(self, module):
             \bottomrule
         \end{tabular}
     \end{table}
-
 \end{frame}
 
 \begin{frame}{Comparaison des Résultats}
