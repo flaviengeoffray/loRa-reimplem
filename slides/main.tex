@@ -91,37 +91,85 @@
     \end{block}
 \end{frame}
 
-
+% SLIDE 4 : Correspond à ta critique "Rouleau compresseur" + Adapters/Prefix
 \begin{frame}{Les limites du fine-tuning}
-    \textbf{Problématique :}
     \begin{itemize}
-        \item \textbf{Coût matériel :} Les modèles (LLaMA, GPT) ont des milliards de paramètres $\rightarrow$ VRAM saturée en \textit{Full Fine-Tuning}.
-        \item \textbf{Stockage massif :} Nécessité de sauvegarder une copie complète du modèle (plusieurs Go) pour chaque tâche spécifique.
-        \item \textbf{Inflexibilité en production :} 
+        \item \textbf{Coût matériel :} Stockage des états de l'optimiseur pour chaque poids -> VRAM saturée.
+        \item \textbf{Stockage :} Nécessité de sauvegarder une copie complète du modèle pour chaque tâche spécifique.
+        \item \textbf{ Déploiement :} 1 nouvelle copie du modèle par client.
             \begin{itemize}
-                \item \textbf{Switching :} Changer de tâche nécessite de recharger l'intégralité du modèle en mémoire, créant une latence importante.
-                \item \textbf{Multi-expert :} Difficile de servir plusieurs tâches simultanément sur un même GPU car chaque "expert" requiert sa propre instance du modèle.
+                \item Changer de tâche nécessite de recharger l'intégralité du modèle en mémoire, créant une latence importante.
+                \item Difficile de servir plusieurs tâches simultanément sur un même GPU car chaque "expert" requiert sa propre instance du modèle.
             \end{itemize}
-        \item \textbf{Oubli Catastrophique :} Risque de dégradation des capacités généralistes du modèle initial au profit de la tâche cible.
     \end{itemize}
+
+    \vspace{0.3cm}
+    
+    \begin{columns}
+        \column{0.48\textwidth}
+        \begin{alertblock}{Adapter Layers}
+            Ajout de couches dans le modèle.
+            \begin{itemize}
+                \item[$\rightarrow$] \textbf{Problème :} Augmente la latence d'inférence (bloquant temps réel).
+            \end{itemize}
+        \end{alertblock}
+        
+        \column{0.48\textwidth}
+        \begin{alertblock}{Prefix Tuning}
+            Optimisation des tokens d'entrée.
+            \begin{itemize}
+                \item[$\rightarrow$] \textbf{Problème :} Réduit la fenêtre de contexte et instable.
+            \end{itemize}
+        \end{alertblock}
+    \end{columns}
 \end{frame}
 
-\subsection{L'approche Low-Rank Adaptation (LoRA)}
+\subsection{Transition vers LoRA}
 \begin{frame}{L'approche LoRA (Low-Rank Adaptation)}
-    \textbf{Papier de référence :} \textit{LoRA: Low-Rank Adaptation of Large Language Models}, Hu et al. (Microsoft, 2021).
-    \vspace{0.3cm}
+    \begin{columns}
+        % COLONNE GAUCHE : Théorie (Dimension intrinsèque)
+        \column{0.5\textwidth}
+            \textbf{Le Concept : Dimension Intrinsèque Faible}
+            \begin{itemize}
+                \item Les modèles sont surparametrés, ils ont une énorme redondance.
+                \item Pour apprendre une tâche précise, on n'a pas besoin de modifier toute l'intelligence du modèle.
+                \item Il existe une forte corrélation entre les paramètres.
+                
+            \end{itemize}
 
-    \textbf{Hypothèse clé :}
-    \begin{itemize}
-        \item Les changements de poids lors de l'adaptation ont une \textit{dimension intrinsèque faible}.
-    \end{itemize}
-    \begin{block}{Définition}
-        Un système a une dimension intrinsèque faible si ses variations peuvent être décrites par un petit nombre de variables, malgré un grand nombre de paramètres apparents.
-    \end{block}
-    \begin{itemize}
-        \item On n'a pas besoin de modifier la matrice $W$ entière, mais juste une approximation de rang $r$.
-        \item Cette approche permet de réduire drastiquement le nombre de paramètres entraînables (souvent par un facteur 10 000).
-    \end{itemize}
+            \vspace{0.3cm}
+            \textbf{La Solution LoRA :}
+            \begin{itemize}
+                \item On ne touche pas au modèle figé $W$.
+                \item On apprend ces quelques "curseurs" via les petites matrices $A$ et $B$.
+            \end{itemize}
+
+        % COLONNE DROITE : Schéma TikZ (Boîte Bleue / Orange)
+        \column{0.5\textwidth}
+            \begin{tikzpicture}[node distance=0.1cm]
+                % Boîte Bleue (Frozen)
+                \node (input) [xshift=-0.6cm] {\small Input $x$};
+                \node (frozen) [draw, rectangle, fill=blue!20, minimum width=2.0cm, minimum height=1.5cm, above=0.3cm of input, align=center] {\textbf{Modèle Figé} \\ \small $W \in \mathbb{R}^{d \times k}$};
+                
+                % Boîtes Oranges (Trainable A & B)
+                \node (loraA) [draw, rectangle, fill=orange!40, minimum width=0.5cm, minimum height=0.4cm, right=0.5cm of input, yshift=0.4cm, xshift=0.3cm] {\tiny $A$ ($r \times k$)};
+                \node (loraB) [draw, rectangle, fill=orange!40, minimum width=0.8cm, minimum height=1.2cm, above=0.1cm of loraA] {\tiny $B$ ($d \times r$)};
+                
+                % Output
+                \node (output) [above=0.3cm of frozen] {\small Output $h$};
+                
+                % Flèches
+                \draw[->] (input) -- (frozen);
+                \draw[->] (frozen) -- (output);
+                
+                % Bypass LoRA
+                \draw[->] (input) -| (loraA);
+                \draw[->] (loraA) -- (loraB);
+                \draw[->] (loraB) |- ($(output) + (0.5, -0.2)$);
+                
+                \node [right=0.1cm of loraB, font=\tiny, text=orange!90!black] {Trainable};
+            \end{tikzpicture}
+    \end{columns}
 \end{frame}
 
 % =========================================================================
